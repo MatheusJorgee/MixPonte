@@ -1,6 +1,8 @@
 """MixPonte: página local que leva um mix, uma playlist do YouTube ou uma lista para o Spotify."""
 import base64
+import csv
 import hashlib
+import io
 import json
 import os
 import secrets
@@ -14,12 +16,12 @@ from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
-from flask import Flask, abort, redirect, render_template, request
+from flask import Flask, Response, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler
 
 import spotify
-from matching import Track, classify, clean, read_list
+from matching import Track, classify, clean, read_list, write_list
 from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
 load_dotenv()
@@ -27,6 +29,7 @@ load_dotenv()
 APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
 TOKEN_FILE = APP_DIR / ".token.json"
 LOG_FILE = APP_DIR / ".resultados.jsonl"
+HISTORY_FILE = APP_DIR / ".historico.json"  # um JSON por linha; só cresce, e uma linha estragada não leva as outras
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
@@ -303,6 +306,38 @@ def log_results(results):
         app.logger.warning("Não foi possível gravar o registro de resultados")
 
 
+def remember(done):
+    """Uma linha a cada criação ou mudança; na leitura vale a última de cada playlist."""
+    entry = {"data": datetime.now().isoformat(timespec="seconds"), "nome": done["name"], "link": done["url"],
+             "quantidade": len(done["added"])}
+    try:
+        with HISTORY_FILE.open("a", encoding="utf-8") as file:
+            file.write("\n" + json.dumps(entry))  # quebra antes: a última linha pode estar pela metade
+    except OSError:
+        app.logger.warning("Não foi possível gravar o histórico")
+
+
+def read_history():
+    """Da mais nova para a mais antiga; o que não der para ler é pulado."""
+    try:
+        lines = HISTORY_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    entries = {}
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            name, link, count = entry["nome"], entry["link"], entry["quantidade"]
+            date = datetime.fromisoformat(entry["data"]).strftime("%d/%m/%Y %H:%M")
+            valid = isinstance(name, str) and link.startswith("https://open.spotify.com/") and type(count) is int
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            continue
+        if valid:
+            date = entries[link]["data"] if link in entries else date  # a data é a da criação
+            entries[link] = {"data": date, "nome": name, "link": link, "quantidade": count}
+    return list(entries.values())[::-1]
+
+
 def grouped(results):
     groups = {"certa": [], "conferir": [], "nao_encontrada": []}
     for number, result in enumerate(results):
@@ -410,9 +445,9 @@ def mark_entered(job, picks):
 
 
 def current_job():
-    """O mix a que o formulário se refere, ou None se não vale mais."""
+    """O mix a que o formulário ou link se refere, ou None se não vale mais."""
     job = STATE.get("job")
-    return job if job and "results" in job and request.form.get("mix") == job["id"] else None
+    return job if job and "results" in job and request.values.get("mix") == job["id"] else None
 
 
 def keep_preview(job):
@@ -423,6 +458,37 @@ def keep_preview(job):
     if "done" not in job:
         job.update(form=request.form, name=name, cover=jpeg)
     return name, jpeg
+
+
+@app.get("/historico")
+def history():
+    return render_template("history.html", entries=read_history(), logged=logged())
+
+
+def cell(text):
+    """Texto de uma célula; com apóstrofo quando o Excel leria uma fórmula."""
+    text = " ".join(text.split())
+    return "'" + text if text.startswith(tuple("=+-@＝＋－＠")) else text
+
+
+def write_csv(tracks):
+    """Ponto e vírgula e BOM: o Excel em português separa as colunas e mostra os acentos."""
+    out = io.StringIO()
+    rows = csv.writer(out, delimiter=";")
+    rows.writerow(["Artista", "Música", "Duração"])
+    rows.writerows([cell(", ".join(t.artists)), cell(t.title), mss(t.seconds) if t.seconds else ""] for t in tracks)
+    return "\ufeff" + out.getvalue()
+
+
+@app.get("/lista.<any(txt, csv):kind>")
+def download(kind):
+    """A lista de origem inteira, na ordem lida."""
+    job = current_job()
+    if not job:
+        return back(EXPIRED)
+    text = write_list(job["tracks"]) if kind == "txt" else write_csv(job["tracks"])
+    return Response(text, content_type=f"text/{'plain' if kind == 'txt' else 'csv'}; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="lista.{kind}"', "Cache-Control": "no-store"})
 
 
 @app.post("/create")
@@ -492,6 +558,7 @@ def create_once(job, picks, name, jpeg):
         try:
             job["done"] = make_playlist(token, list(picks.values()), name)
             mark_entered(job, picks)
+            remember(job["done"])
         except Exception as error:
             if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado
                 job.update(error=error, failures=failures + 1, failed=True)
@@ -573,6 +640,7 @@ def add():
             if partial.status == 401:
                 STATE.pop("token", None)
         mark_entered(job, picked)
+        remember(done)
     return redirect("/review")
 
 
@@ -599,6 +667,7 @@ def rename():
         name = request.form.get("name", "").strip()[:100]
         spotify.rename_playlist(token, done["id"], name)
         done["name"] = name
+        remember(done)
 
     return edit_playlist(change, "Nome atualizado.")
 

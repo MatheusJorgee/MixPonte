@@ -1,3 +1,4 @@
+import csv
 import functools
 import io
 import re
@@ -15,7 +16,7 @@ from werkzeug.serving import make_server
 
 import app as web
 import spotify
-from matching import Track
+from matching import Track, classify, read_list
 
 LINK = "https://youtube.com/playlist?list=RDctETsCsIRgk"
 BASE = "http://127.0.0.1:8888"
@@ -100,6 +101,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(web.requests, "get", fake.get)
     monkeypatch.setattr(web, "TOKEN_FILE", tmp_path / ".token.json")
     monkeypatch.setattr(web, "LOG_FILE", tmp_path / ".resultados.jsonl")
+    monkeypatch.setattr(web, "HISTORY_FILE", tmp_path / ".historico.json", raising=False)
     monkeypatch.setattr(spotify, "get_token", lambda *args: ("token", "refresh"))
     web.STATE.clear()
     return fake
@@ -607,6 +609,9 @@ def test_arquivos_ficam_na_pasta_do_programa():
     folder = Path(web.__file__).resolve().parent
     source = (folder / "app.py").read_text(encoding="utf-8")
     assert 'APP_DIR / ".token.json"' in source and 'APP_DIR / ".resultados.jsonl"' in source
+    assert 'APP_DIR / ".historico.json"' in source
+    ignored = (folder / ".gitignore").read_text(encoding="utf-8").split()
+    assert {".token.json", ".resultados.jsonl", ".historico.json"} <= set(ignored)
 
 
 def test_musica_do_mix_faz_parte_do_rotulo(client, fake):
@@ -1219,3 +1224,135 @@ def test_erro_ao_buscar_a_mao_nao_perde_as_escolhas(client, fake, created):
     assert "accounts.spotify.com/authorize" in hand(client, mix_id(html), escolha1="0").text
     fake.search_error = None
     assert options(client.get("/review").text, 1)[0][1] and len(fake.created) == int(created)
+
+
+def past(client):
+    """Linhas da página Histórico: [(link, nome, detalhes)]."""
+    response = client.get("/historico")
+    assert response.status_code == 200
+    return re.findall(r'<li><a href="(.*?)">(.*?)</a><span class="meta">(.*?)</span>', response.text)
+
+
+def test_historico_vazio_e_link_no_topo(client, fake):
+    assert past(client) == [] and "Nenhuma playlist" in client.get("/historico").text
+    header = re.search(r"<header>.*?</header>", client.get("/").text, re.S)[0]
+    assert 'href="/historico"' in header
+    login(client)
+    client.get("/review")
+    assert past(client) == [] and not web.HISTORY_FILE.exists()  # só a prévia não conta
+
+
+def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
+    _, mix = done(client)
+    (link, name, details), = past(client)
+    assert (link, name) == ("https://open.spotify.com/playlist/abc", "Mix: Timidez")
+    assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d · 2 músicas", details)
+    saved = web.HISTORY_FILE.read_text(encoding="utf-8")
+    assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade"} and "token" not in saved
+    # nome e quantidade acompanham a playlist, sem repetir a linha
+    post(client, "/rename", mix=mix, name="Forró <b>")
+    post(client, "/add", mix=mix, escolha1="0")
+    (_, name, now), = past(client)
+    assert name == "Forró &lt;b&gt;" and now == details.replace("2 músicas", "3 músicas")
+
+
+def test_historico_mais_nova_primeiro_e_sobrevive_ao_reinicio(client, fake, monkeypatch):
+    done(client)
+    monkeypatch.setattr(spotify, "create_playlist", lambda token, name, uris: ("https://open.spotify.com/playlist/def", 1))
+    confirm(client, send(client, text="Cavalo de Pau - Timidez\nSumida"))
+    web.STATE.clear()
+    assert [(link[-3:], details.split(" · ")[1]) for link, _, details in past(client)] == [
+        ("def", "1 música"), ("abc", "2 músicas")]
+
+
+GOOD = '{"data": "2026-12-24T10:00:00", "nome": "Boa", "link": "https://open.spotify.com/playlist/boa", "quantidade": 3}'
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"{quebrado", b"\xff\xfe\x00", b"[]", b"null", b"5", b"[" * 100_000,
+    *(GOOD.replace(old, new).encode() for old, new in [
+        ('"Boa"', "null"), ("https://open.spotify.com", "javascript:alert(1)//"), ("3}", '"3"}'), ("3}", "true}"),
+        ("2026-12-24T10:00:00", "ontem"), ('"2026-12-24T10:00:00"', "5"), ('"https://open.spotify.com/playlist/boa"', "[]")])])
+def test_historico_corrompido_abre_vazio_e_continua_guardando(client, fake, content):
+    web.HISTORY_FILE.write_bytes(content)
+    assert past(client) == []
+    done(client)
+    assert [name for _, name, _ in past(client)] == ["Mix: Timidez"]
+    assert web.HISTORY_FILE.read_bytes().startswith(content)  # nada do que havia é apagado
+
+
+def test_historico_aproveita_as_linhas_boas(client, fake):
+    web.HISTORY_FILE.write_text(GOOD + '\n{"data": "20', encoding="utf-8")  # gravação interrompida
+    done(client)
+    assert [name for _, name, _ in past(client)] == ["Mix: Timidez", "Boa"]
+
+
+def test_historico_ilegivel_nao_impede_a_playlist(client, fake, monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "HISTORY_FILE", tmp_path)  # é uma pasta
+    assert past(client) == [] and "playlist/abc" in done(client)[0]
+
+
+def export(client, kind, mix):
+    response = client.get(f"/lista.{kind}?mix={mix}")
+    assert response.status_code == 200 and "attachment" in response.headers["Content-Disposition"]
+    assert f".{kind}" in response.headers["Content-Disposition"]
+    return response.data
+
+
+@pytest.mark.parametrize("created", [False, True])
+def test_baixar_a_lista_na_previa_e_no_resultado(client, fake, created):
+    login(client)
+    html = confirm(client).text if created else client.get("/review").text
+    mix = mix_id(html)
+    assert f'href="/lista.txt?mix={mix}"' in html and f'href="/lista.csv?mix={mix}"' in html
+    assert export(client, "txt", mix).decode() == (
+        "Cavalo de Pau - Timidez\nNelson - Naquela Mesa\nNinguem - Sumida\nFalamansa - Xote <b>\n")
+    rows = list(csv.reader(io.StringIO(export(client, "csv", mix).decode("utf-8-sig")), delimiter=";"))
+    assert rows[:2] == [["Artista", "Música", "Duração"], ["Cavalo de Pau", "Timidez", "3:10"]] and len(rows) == 5
+    assert len(fake.created) == int(created)
+
+
+HARD = [Track("Down - Live", ["311"], 100), Track("Só - Remix", [], 100), Track("Ela\nVoltou", ["A - B"], 100),
+        Track("1. Sol", [], 0), Track("Voando", ["Anitta", "Outro"], 100), Track("99 Luftballons", ["Nena"], 100),
+        Track("07 Dias", ["Zé"], 100), Track("Fim", ["2) Dois"], 100)]
+
+
+def test_txt_e_relido_pelo_app(client, fake, monkeypatch):
+    monkeypatch.setattr(web, "read_mix", lambda video: HARD)
+    login(client)
+    text = export(client, "txt", mix_id(client.get("/review").text)).decode()
+    again = read_list(text)[1]
+    assert [(t.artists, t.title) for t in again] == [
+        (["311"], "Down - Live"), ([], "Só-Remix"), (["A-B"], "Ela Voltou"), ([], "1. Sol"), (["Anitta"], "Voando"),
+        (["Nena"], "99 Luftballons"), (["Zé"], "07 Dias"), (["2) Dois"], "Fim")]
+    # a mesma música do Spotify continua sendo reconhecida depois de ir e voltar
+    assert classify(again[4], [Track("Voando", ["Anitta", "Outro"], 100, "u")])[0] == "certa"
+    assert "Anitta - Voando\n" in text  # numeração só onde o texto seria lido errado
+    assert "07 Dias" in send(client, text=text)
+
+
+def test_csv_aberto_no_excel(client, fake, monkeypatch):
+    bad = ['=HYPERLINK("http://x";"y")', "+1", "-1", "@SUM(A1)", "\t=1", "\r=1", " =1", "\uff1d1"]
+    monkeypatch.setattr(web, "read_mix", lambda video: [
+        *(Track(cell, [cell], 60) for cell in bad), Track('Coração; "ação"', ["Zé", "Ana"], 0)])
+    login(client)
+    data = export(client, "csv", mix_id(client.get("/review").text))
+    assert data.startswith(b"\xef\xbb\xbf")  # sem isso o Excel estraga os acentos
+    rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""), delimiter=";"))[1:]
+    assert len(rows) == 9 and rows[0][0] == "'" + bad[0]
+    assert all(cell[0] == "'" for row in rows[:8] for cell in row[:2])
+    assert rows[8] == ["Zé, Ana", 'Coração; "ação"', ""]
+
+
+@pytest.mark.parametrize("url", ["/lista.txt", "/lista.csv?mix=velho"])
+def test_baixar_lista_antiga_nao_vale(client, fake, url):
+    assert client.get(url).location == "/"
+    done(client)
+    assert client.get(url).location == "/"
+    assert client.get("/lista.exe").status_code == 404
+
+
+@pytest.mark.parametrize("name", ["Fim\u2028de tarde", "Emoji cortado \ud83d"])
+def test_historico_com_nome_estranho(client, fake, name):
+    web.remember({"name": name, "url": "https://open.spotify.com/playlist/abc", "added": {"u"}})
+    assert [entry["nome"] for entry in web.read_history()] == [name]

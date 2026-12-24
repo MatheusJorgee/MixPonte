@@ -32,6 +32,10 @@
   </details>
 {% endmacro %}
 
+{% macro downloads(mix) %}
+<p class="meta">Baixar a lista original: <a href="/lista.txt?mix={{ mix }}">.txt</a> · <a href="/lista.csv?mix={{ mix }}">.csv</a></p>
+{% endmacro %}
+
 {% macro hand_script() %}
 <script>
 // Enter no campo de busca à mão busca (sem JavaScript, Enter não faz nada)

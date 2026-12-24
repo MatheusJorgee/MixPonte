@@ -25,22 +25,40 @@ DISC_SEGMENT = r"(?i)(?:repert[óo]rio|dvd|cd)\b"
 NOISE = r"(?i)\b(?:(?:clipe|v[íi]deo) oficial|official (?:music )?video|lyric video|lyrics|lan[çc]amento oficial)\b"
 
 
+# numeração: "1." e "1)" sempre; "1 -" só se sobrar outro separador ("311 - Down" é banda)
+NUMBER = r"^\s*(?:\d{1,3}\s*[.)]|0\d(?=\s)|\d{1,3}\s+[-–—](?=.*\s[-–—]\s))\s*(?:[-–—]\s+)?"
+SEPARATOR = r"\s+[-–—]\s+"
+
+
 def read_list(text):
     """Uma música por linha, "Artista - Música": (nome, faixas, sem capa, aviso de corte)."""
     tracks = []
     for line in text.splitlines():
-        # numeração: "1." e "1)" sempre; "1 -" só se sobrar outro separador ("311 - Down" é banda)
-        line = re.sub(r"^\s*(?:\d{1,3}\s*[.)]|0\d(?=\s)|\d{1,3}\s+[-–—](?=.*\s[-–—]\s))\s*(?:[-–—]\s+)?", "",
-                      line[:200]).strip()
+        line = re.sub(NUMBER, "", line[:200]).strip()
         if not line:
             continue
-        parts = re.split(r"\s+[-–—]\s+", line, maxsplit=1)
+        parts = re.split(SEPARATOR, line, maxsplit=1)
         tracks.append(Track(parts[-1], parts[:-1], 0))
     if not tracks:
         raise ValueError("Cole pelo menos uma música, uma por linha.")
     left = len(tracks) - LIMIT
     note = f"A lista tem {len(tracks)} músicas; usei as {LIMIT} primeiras ({left} ficaram de fora)." if left > 0 else ""
     return "Minha lista", tracks[:LIMIT], None, note
+
+
+def write_list(tracks):
+    """O contrário de read_list. Só o primeiro artista: "A, B" seria relido como o nome de uma banda."""
+    lines = []
+    for number, track in enumerate(tracks, 1):
+        title = " ".join(track.title.split())
+        if track.artists:
+            line = f"{re.sub(SEPARATOR, '-', ' '.join(track.artists[0].split()))} - {title}"
+        else:
+            line = re.sub(SEPARATOR, "-", title)
+        if re.match(NUMBER, line):  # "311 - Down - Live" perderia o começo; com numeração, só ela sai
+            line = f"{number}. {line}"
+        lines.append(line + "\n")
+    return "".join(lines)
 
 
 def normalize(text):

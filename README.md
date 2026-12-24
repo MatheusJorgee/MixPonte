@@ -33,6 +33,10 @@ Em cada música de "Conferir" ou "Não encontradas", **Buscar outro nome** procu
 
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 
+No fim da prévia e do resultado dá para **baixar a lista original** inteira, na ordem lida: em `.txt` (`Artista - Música`, só com o primeiro artista, que você pode colar de volta no app) ou em `.csv` para o Excel.
+
+**Histórico**, no topo, mostra as playlists criadas: data, nome, link e quantidade de músicas. Fica em `.historico.json`, na pasta do programa; apague o arquivo para limpar. Sair do Spotify não apaga o histórico.
+
 Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.
 
 Se você já usava uma versão anterior, o Spotify vai pedir permissão de novo (agora inclui enviar a capa).

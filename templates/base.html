@@ -18,6 +18,8 @@ h1 { font-size:clamp(2.4rem, 6vw, 4rem); line-height:1.05; letter-spacing:-.04em
 h2 { font-size:1.4rem; letter-spacing:-.02em; margin:3.5rem 0 1rem; }
 header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem; min-height:2.75rem; margin-bottom:2.5rem; }
 header form { margin:0; }
+.top { display:flex; align-items:center; gap:1.25rem; }
+.top a { color:var(--soft); padding:.65rem 0; text-decoration:none; } .top a:hover { color:var(--ink); text-decoration:underline; }
 .brand { font:600 1.25rem var(--display); letter-spacing:-.03em; color:var(--ink); text-decoration:none; }
 .skip { position:absolute; left:-999rem; } .skip:focus { position:static; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -93,6 +95,8 @@ legend { padding:0; margin-bottom:.4rem; font-weight:600; }
 .chip > span { min-width:0; }
 .chip:hover, .chip:has(:checked) { background:var(--raise); }
 .chip:has(:focus-visible) { outline:3px solid var(--ink); outline-offset:2px; }
+.history { list-style:none; margin:2rem 0; padding:0; }
+.history li { padding:.6rem 0; }
 .hand { margin-top:.5rem; }
 .songs .hand { grid-column:3 / -1; margin:-.4rem 0 .4rem; }
 .hand summary { width:fit-content; padding:.4rem 0; color:var(--soft); font-size:.875rem; cursor:pointer; touch-action:manipulation; }
@@ -112,7 +116,8 @@ fieldset, .songs > li { scroll-margin-top:1rem; }
 <body>
 <a class="skip" href="#main">Pular para o conteúdo</a>
 <header><a class="brand" href="/" translate="no">MixPonte</a>
-{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sair ou trocar de conta</button></form>{% endif %}
+<div class="top"><a href="/historico">Histórico</a>
+{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sair ou trocar de conta</button></form>{% endif %}</div>
 </header>
 <main id="main" class="{% block layout %}{% endblock %}">
 {% block notice %}{% if notice %}<p class="notice" role="alert">{{ notice }}</p>{% endif %}{% endblock %}

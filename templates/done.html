@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "song.html" import certain, doubtful, missing, thumb, hand_script with context %}
+{% from "song.html" import certain, doubtful, missing, thumb, hand_script, downloads with context %}
 {% set incomplete = done.chosen - done.added %}
 {% from "cover.html" import art, script %}
 {% block title %}Playlist criada{% endblock %}
@@ -53,6 +53,7 @@
 
   {{ missing(groups.nao_encontrada, choices) }}
 </form>
+{{ downloads(mix) }}
 <p><a href="/">Levar outra lista</a></p>
 {{ script() }}{{ hand_script() }}
 {% endblock %}
