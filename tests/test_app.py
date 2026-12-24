@@ -941,3 +941,14 @@ def test_linha_sem_artista_vai_para_conferir(client, fake):
 
 def test_lista_vazia_avisa(client, fake):
     assert "pelo menos uma música" in post(client, "/mix", lista="  \n ").text
+
+
+def test_cada_origem_tem_seu_botao_mesmo_sem_javascript(client):
+    html = client.get("/").text
+    for form, field in [("paste", "link"), ("text", "lista")]:
+        inside = re.search(rf'<form method="post" action="/mix" id="{form}".*?</form>', html, re.S)[0]
+        assert f'name="{field}"' in inside and 'name="csrf"' in inside and f'<button form="{form}"' in html
+
+
+def test_paginas_nao_pedem_nada_de_fora(client):
+    assert not re.search(r"@import|url\(|<link|<script src", client.get("/").text)

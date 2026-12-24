@@ -1,39 +1,37 @@
 {% extends "base.html" %}
+{% block look %}full{% endblock %}
+{% block layout %}hero{% endblock %}
+{% block sky %}<span class="float left"></span><span class="float right"></span>{% endblock %}
 {% block main %}
-<div class="paste">
 <h1>Leve suas músicas para o Spotify</h1>
-<p>Cole um link ou uma lista, confira as músicas e só então crie a playlist privada.</p>
-<div class="route">
-  <section aria-labelledby="from">
-    <h2 id="from">Origem</h2>
-    <ul><li>Mix do YouTube</li><li>Playlist do YouTube</li><li>Lista de texto</li></ul>
-  </section>
-  <section aria-labelledby="to">
-    <h2 id="to">Destino</h2>
-    <ul><li class="on">Spotify</li><li class="soon">YouTube · em breve</li></ul>
-  </section>
-</div>
-{% if login_url %}<p><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
-{% if retry %}<p><a href="/review">Tentar de novo com o que já foi lido</a></p>{% endif %}
-<form method="post" action="/mix" id="paste">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="sr" for="link">Link do mix ou da playlist</label>
-  <input type="text" inputmode="url" id="link" name="link" required autocomplete="off" spellcheck="false" placeholder="Cole o link do mix ou da playlist…">
-  <button>Buscar músicas</button>
-</form>
-<details>
-  <summary>Ou cole uma lista de músicas</summary>
-  <form method="post" action="/mix">
+<p class="lead">Cole um link ou uma lista, confira as músicas e só então crie a playlist privada.</p>
+{% if login_url %}<p class="act"><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
+{% if retry %}<p class="act"><a href="/review">Tentar de novo com o que já foi lido</a></p>{% endif %}
+<div class="prompt">
+  <form method="post" action="/mix" id="paste" class="by-link">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="sr" for="link">Link do mix ou da playlist</label>
+    <input type="text" inputmode="url" id="link" name="link" required autocomplete="off" spellcheck="false" placeholder="Cole o link do mix ou da playlist…">
+  </form>
+  <form method="post" action="/mix" id="text" class="by-list">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="lista">Uma música por linha: Artista - Música</label>
-    <textarea id="lista" name="lista" rows="8" required autocomplete="off" spellcheck="false" placeholder="Falamansa - Xote da Alegria…"></textarea>
-    <button>Buscar músicas da lista</button>
+    <textarea id="lista" name="lista" rows="6" required autocomplete="off" spellcheck="false" placeholder="Falamansa - Xote da Alegria…"></textarea>
   </form>
-</details>
+  <div class="row">
+    <div class="pills" role="radiogroup" aria-labelledby="from">
+      <span class="meta" id="from">Origem</span>
+      <label class="pill"><input type="radio" name="from" id="by-link" checked>Link do YouTube</label>
+      <label class="pill"><input type="radio" name="from" id="by-list">Lista de texto</label>
+    </div>
+    <div class="pills"><span class="meta">Destino</span><span class="pill">Spotify</span></div>
+    <button form="paste" class="by-link">Buscar músicas</button>
+    <button form="text" class="by-list">Buscar músicas da lista</button>
+  </div>
+</div>
 <progress id="bar" aria-label="Busca das músicas" hidden></progress>
 <p role="status" id="wait"></p>
-<p class="meta">A busca das músicas pode levar um minuto. Aguarde a página carregar.</p>
-</div>
+<p class="meta">A busca pode levar um minuto. YouTube como destino: em breve.</p>
 <script>
 (() => {
   const paste = document.getElementById("paste"), wait = document.getElementById("wait");
@@ -57,7 +55,7 @@
   paste.link.addEventListener("paste", () => setTimeout(() => {
     if (/list=(RD|PL|OLAK5uy_)/.test(paste.link.value)) paste.requestSubmit();
   }));
-  document.querySelectorAll(".paste form").forEach(form => form.addEventListener("submit", event => {
+  document.querySelectorAll(".prompt form").forEach(form => form.addEventListener("submit", event => {
     if (sent) return event.preventDefault();
     sent = true;
     follow();
@@ -72,4 +70,11 @@
   });
 })();
 </script>
+{% endblock %}
+{% block after %}
+{% macro names() %}<li>Mix do YouTube</li><li>Playlist do YouTube</li><li>YouTube Music</li><li>Álbum do YouTube Music</li><li>Lista de texto</li>{% endmacro %}
+<div class="ticker">
+  <div class="view"><div class="belt"><ul aria-label="Origens aceitas">{{ names() }}</ul><ul aria-hidden="true">{{ names() }}</ul></div></div>
+  <input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
+</div>
 {% endblock %}
