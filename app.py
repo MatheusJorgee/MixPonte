@@ -127,7 +127,7 @@ def callback():
     code = request.args.get("code")
     if not (code and expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
         return back("Não foi possível confirmar o login. Cole o link e tente de novo.")
-    STATE["token"] = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
+    STATE["token"], _ = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
     return redirect("/review")
 
 

@@ -49,7 +49,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(web, "read_mix", fake.read_mix)
     monkeypatch.setattr(spotify, "search", fake.search)
     monkeypatch.setattr(spotify, "create_playlist", fake.create_playlist)
-    monkeypatch.setattr(spotify, "get_token", lambda *args: "token")
+    monkeypatch.setattr(spotify, "get_token", lambda *args: ("token", "refresh"))
     web.STATE.clear()
     return fake
 

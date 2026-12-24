@@ -1,8 +1,10 @@
 """Cliente do Spotify (OAuth PKCE, sem client secret). Nunca registrar token nem código."""
 import base64
 import hashlib
+import json
 import secrets
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 import requests
@@ -11,8 +13,9 @@ from matching import Track
 
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
-SCOPE = "playlist-modify-private"
+SCOPE = "playlist-modify-private ugc-image-upload"
 MAX_WAIT = 30  # segundos de Retry-After que vale a pena esperar
+MAX_COVER = 190_000  # bytes; em base64 cabe no limite de 256 KB do Spotify
 
 
 class SpotifyError(Exception):
@@ -22,7 +25,7 @@ class SpotifyError(Exception):
 
 
 class PartialError(SpotifyError):
-    """A playlist foi criada, mas nem todas as músicas entraram."""
+    """A playlist existe, mas nem todas as músicas entraram."""
 
     def __init__(self, message, status, url, added):
         super().__init__(message, status)
@@ -30,7 +33,8 @@ class PartialError(SpotifyError):
         self.added = added
 
 
-def _call(method, url, **kw):
+def _call(method, url, empty=False, **kw):
+    """empty=True: o sucesso vem sem corpo."""
     for attempt in range(4):
         # "from None": a exceção original pode carregar o corpo da resposta (com o token)
         try:
@@ -53,8 +57,16 @@ def _call(method, url, **kw):
                     raise SpotifyError("O Spotify pediu uma pausa longa. Tente de novo mais tarde.", status)
                 time.sleep(seconds)
                 continue
+        if status == 400:
+            try:
+                if response.json().get("error") == "invalid_grant":  # login salvo expirado ou revogado
+                    status = 401
+            except (ValueError, AttributeError):
+                pass
         if not 200 <= status < 300:
             raise SpotifyError(f"O Spotify respondeu com erro {status}.", status)
+        if empty:
+            return None
         try:
             return response.json()
         except ValueError:
@@ -76,9 +88,38 @@ def auth_url(client_id, redirect_uri):
 
 
 def get_token(client_id, redirect_uri, code, verifier):
+    """Devolve (access, refresh)."""
     data = {"grant_type": "authorization_code", "client_id": client_id, "redirect_uri": redirect_uri,
             "code": code, "code_verifier": verifier}
-    return _call("POST", f"{ACCOUNTS}/api/token", data=data)["access_token"]
+    body = _call("POST", f"{ACCOUNTS}/api/token", data=data)
+    return body["access_token"], body["refresh_token"]
+
+
+def refresh(client_id, refresh_token):
+    """Devolve (access, refresh); o Spotify nem sempre manda um refresh novo."""
+    data = {"grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": client_id}
+    body = _call("POST", f"{ACCOUNTS}/api/token", data=data)
+    return body["access_token"], body.get("refresh_token") or refresh_token
+
+
+def save_refresh(token, path=".token.json"):
+    Path(path).write_text(json.dumps({"refresh_token": token, "scope": SCOPE}), encoding="utf-8")
+
+
+def load_refresh(path=".token.json"):
+    """None se não há login salvo que sirva (ausente, ilegível ou de outro escopo)."""
+    try:
+        saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(saved, dict) or saved.get("scope") != SCOPE:
+        return None
+    token = saved.get("refresh_token")
+    return token if isinstance(token, str) and token else None
+
+
+def forget_refresh(path=".token.json"):
+    Path(path).unlink(missing_ok=True)
 
 
 def search(token, query):
@@ -93,10 +134,33 @@ def create_playlist(token, name, uris):
     playlist = _call("POST", f"{API}/me/playlists", headers=_auth(token),
                      json={"name": name, "public": False})
     url = playlist["external_urls"]["spotify"]
+    try:
+        return url, add_items(token, playlist["id"], uris)
+    except PartialError as error:
+        error.url = url
+        raise
+
+
+def add_items(token, playlist_id, uris):
+    """Acrescenta ao fim da playlist; devolve quantas entraram."""
     for start in range(0, len(uris), 100):
         try:
-            _call("POST", f"{API}/playlists/{playlist['id']}/items", headers=_auth(token),
+            _call("POST", f"{API}/playlists/{playlist_id}/items", headers=_auth(token),
                   json={"uris": uris[start:start + 100]})
         except SpotifyError as error:
-            raise PartialError(str(error), error.status, url, start) from None
-    return url, len(uris)
+            raise PartialError(str(error), error.status, None, start) from None
+    return len(uris)
+
+
+def rename_playlist(token, playlist_id, name):
+    name = name.strip()[:100]
+    if not name:
+        raise SpotifyError("Escreva um nome para a playlist.")
+    _call("PUT", f"{API}/playlists/{playlist_id}", empty=True, headers=_auth(token), json={"name": name})
+
+
+def set_cover(token, playlist_id, jpeg):
+    if not jpeg.startswith(b"\xff\xd8\xff") or len(jpeg) > MAX_COVER:
+        raise SpotifyError("A capa precisa ser uma imagem JPEG de até 190 KB.")
+    _call("PUT", f"{API}/playlists/{playlist_id}/images", empty=True, data=base64.b64encode(jpeg),
+          headers={**_auth(token), "Content-Type": "image/jpeg"})

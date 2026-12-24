@@ -49,7 +49,7 @@ def test_pkce():
         "client_id": "cid",
         "response_type": "code",
         "redirect_uri": "http://127.0.0.1:8888/callback",
-        "scope": "playlist-modify-private",
+        "scope": "playlist-modify-private ugc-image-upload",
         "state": state,
         "code_challenge_method": "S256",
         "code_challenge": base64.urlsafe_b64encode(digest).decode().rstrip("="),
@@ -59,8 +59,8 @@ def test_pkce():
 
 
 def test_token_sem_secret(http):
-    http.responses += [Response(body={"access_token": "tok"})]
-    assert spotify.get_token("cid", "uri", "code123", "ver") == "tok"
+    http.responses += [Response(body={"access_token": "tok", "refresh_token": "ref"})]
+    assert spotify.get_token("cid", "uri", "code123", "ver") == ("tok", "ref")
     method, url, kw = http.calls[0]
     assert (method, url) == ("POST", "https://accounts.spotify.com/api/token")
     assert kw["data"] == {"grant_type": "authorization_code", "client_id": "cid",
@@ -173,3 +173,105 @@ def test_429_espera_longa_no_lote_vira_falha_parcial(http):
     assert (e.value.status, e.value.added) == (429, 100)
     assert e.value.url == "https://open.spotify.com/playlist/p1"
     assert http.sleeps == []
+
+
+@pytest.mark.parametrize("body, kept", [
+    ({"access_token": "a2", "refresh_token": "r2"}, "r2"),
+    ({"access_token": "a2"}, "r1"),
+])
+def test_refresh(http, body, kept):
+    http.responses += [Response(body=body)]
+    assert spotify.refresh("cid", "r1") == ("a2", kept)
+    method, url, kw = http.calls[0]
+    assert (method, url) == ("POST", "https://accounts.spotify.com/api/token")
+    assert kw["data"] == {"grant_type": "refresh_token", "refresh_token": "r1", "client_id": "cid"}
+    assert "auth" not in kw and "headers" not in kw
+
+
+@pytest.mark.parametrize("body, status", [
+    ({"error": "invalid_grant", "error_description": "Refresh token revoked"}, 401),
+    ({"error": "invalid_client"}, 400),
+    (None, 400),
+])
+def test_refresh_recusado(http, body, status):
+    http.responses += [Response(400, body)]
+    with pytest.raises(spotify.SpotifyError) as e:
+        spotify.refresh("cid", "r1")
+    assert e.value.status == status and "r1" not in str(e.value)
+
+
+def test_token_salvo_lido_e_esquecido(tmp_path):
+    path = tmp_path / ".token.json"
+    assert spotify.load_refresh(path) is None
+    spotify.save_refresh("ref", path)
+    assert spotify.load_refresh(path) == "ref"
+    spotify.forget_refresh(path)
+    spotify.forget_refresh(path)  # sem arquivo não é erro
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"{quebrado", b"\xff\xfe\x00", b"[]", b"null",
+    b'{"scope": "playlist-modify-private ugc-image-upload"}',
+    b'{"refresh_token": 5, "scope": "playlist-modify-private ugc-image-upload"}',
+    b'{"refresh_token": "ref", "scope": "playlist-modify-private"}',  # escopo antigo
+])
+def test_token_ilegivel_ou_antigo(tmp_path, content):
+    path = tmp_path / ".token.json"
+    path.write_bytes(content)
+    assert spotify.load_refresh(path) is None
+
+
+def test_acrescentar(http):
+    http.responses += [Response(201, {}), Response(201, {})]
+    assert spotify.add_items("tok", "p1", uris(150)) == 150
+    assert [u for _, u, _ in http.calls] == ["https://api.spotify.com/v1/playlists/p1/items"] * 2
+
+
+def test_acrescentar_falha_diz_quantas_entraram(http):
+    http.responses += [Response(201, {}), Response(500)]
+    with pytest.raises(spotify.PartialError) as e:
+        spotify.add_items("tok", "p1", uris(150))
+    assert (e.value.added, e.value.status) == (100, 500)
+
+
+@pytest.mark.parametrize("name, sent", [("  Novo  ", "Novo"), ("n" * 150, "n" * 100)])
+def test_renomear(http, name, sent):
+    http.responses += [Response(200)]  # corpo vazio
+    spotify.rename_playlist("tok", "p1", name)
+    method, url, kw = http.calls[0]
+    assert (method, url) == ("PUT", "https://api.spotify.com/v1/playlists/p1")
+    assert kw["json"] == {"name": sent}
+    assert kw["headers"] == {"Authorization": "Bearer tok"}
+
+
+def test_renomear_vazio_nao_chama(http):
+    with pytest.raises(spotify.SpotifyError):
+        spotify.rename_playlist("tok", "p1", "   ")
+    assert http.calls == []
+
+
+JPEG = b"\xff\xd8\xff" + b"0" * 100
+
+
+def test_capa(http):
+    http.responses += [Response(202)]  # corpo vazio
+    spotify.set_cover("tok", "p1", JPEG)
+    method, url, kw = http.calls[0]
+    assert (method, url) == ("PUT", "https://api.spotify.com/v1/playlists/p1/images")
+    assert base64.b64decode(kw["data"]) == JPEG
+    assert kw["headers"] == {"Authorization": "Bearer tok", "Content-Type": "image/jpeg"}
+
+
+@pytest.mark.parametrize("image", [b"", b"\x89PNG\r\n", JPEG + b"0" * 190_000])
+def test_capa_recusada_antes_de_chamar(http, image):
+    with pytest.raises(spotify.SpotifyError):
+        spotify.set_cover("tok", "p1", image)
+    assert http.calls == []
+
+
+def test_capa_403(http):
+    http.responses += [Response(403)]
+    with pytest.raises(spotify.SpotifyError) as e:
+        spotify.set_cover("tok", "p1", JPEG)
+    assert e.value.status == 403
