@@ -54,3 +54,9 @@ def test_erro_da_biblioteca():
 
     with pytest.raises(RuntimeError, match="O YouTube não respondeu como esperado."):
         read_mix("ctETsCsIRgk", Quebrado())
+
+
+def test_link_sem_https():
+    for u in ["youtube.com/playlist?list=RDctETsCsIRgk",
+              " music.youtube.com/playlist?list=RDAMVMctETsCsIRgk "]:
+        assert video_id(u) == "ctETsCsIRgk"

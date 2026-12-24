@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eef0f8">
+<title>{% block title %}Mix para playlist{% endblock %} · MixPonte</title>
+<style>
+:root { --paper:#eef0f8; --card:#fff; --ink:#171a33; --soft:#50557a; --line:#c9cde3; --accent:#3a2cc0; --warn:#7a4a00; color-scheme:light; }
+* { box-sizing:border-box; }
+body { margin:0 auto; max-width:40rem; padding:1rem max(1rem, env(safe-area-inset-right)) 3rem max(1rem, env(safe-area-inset-left)); background:var(--paper); color:var(--ink); font:1rem/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; }
+h1,h2 { font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; line-height:1.15; text-wrap:balance; }
+h1 { font-size:2rem; letter-spacing:-.02em; }
+h2 { font-size:1.25rem; margin-top:2rem; }
+.brand { font-weight:700; color:var(--accent); text-decoration:none; }
+.skip { position:absolute; left:-999rem; } .skip:focus { position:static; }
+a { color:var(--accent); } a:hover { text-decoration-thickness:2px; }
+ul { list-style:none; padding:0; }
+li, fieldset { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.75rem; margin:0 0 .5rem; min-width:0; }
+legend { float:left; width:100%; padding:0; font-weight:600; } legend + * { clear:both; }
+label.pick { display:flex; gap:.75rem; align-items:flex-start; min-height:2.75rem; padding:.35rem 0; cursor:pointer; touch-action:manipulation; }
+.pick input { width:1.25rem; height:1.25rem; margin:.15rem 0 0; flex:none; accent-color:var(--accent); }
+.meta { display:block; font-weight:400; color:var(--soft); font-size:.9rem; font-variant-numeric:tabular-nums; }
+input[type=text] { width:100%; font:inherit; padding:.7rem; border:2px solid var(--line); border-radius:.5rem; margin:.25rem 0 .75rem; }
+button, .button { display:inline-block; font:inherit; font-weight:600; background:var(--accent); color:#fff; border:0; border-radius:.5rem; padding:.75rem 1.25rem; text-decoration:none; cursor:pointer; touch-action:manipulation; }
+button:hover, .button:hover { background:#28199a; }
+:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+.notice { border-left:4px solid var(--warn); background:var(--card); padding:.75rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<header><a class="brand" href="/" translate="no">MixPonte</a></header>
+<main id="main">
+{% if notice %}<p class="notice" role="alert">{{ notice }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

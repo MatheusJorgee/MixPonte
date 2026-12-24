@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Playlist criada{% endblock %}
+{% block main %}
+<h1>{% if error %}A playlist ficou incompleta{% else %}Playlist criada{% endif %}</h1>
+{% if error %}<p class="notice" role="alert">{{ error }} Confira a playlist antes de tentar de novo.</p>{% endif %}
+<p>Entraram {{ added }} de {{ total }} músicas escolhidas.</p>
+<p><a class="button" href="{{ url }}">Abrir no Spotify</a></p>
+{% if left_out %}
+<h2>Ficaram de fora ({{ left_out | length }})</h2>
+<ul>{% for t in left_out %}<li><strong>{{ t.title }}</strong><span class="meta">{{ t.artists | join(", ") }}</span></li>{% endfor %}</ul>
+{% endif %}
+<p><a href="/">Ler outro mix</a></p>
+{% endblock %}

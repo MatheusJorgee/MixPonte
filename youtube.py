@@ -10,8 +10,11 @@ HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 
 
 def video_id(url):
+    url = url.strip()
+    if "://" not in url:
+        url = "https://" + url
     try:
-        parts = urlparse(url.strip())
+        parts = urlparse(url)
         if parts.hostname in HOSTS:
             match = re.fullmatch(r"RD(?:AMVM)?([\w-]{11})", parse_qs(parts.query).get("list", [""])[0])
             if match:
