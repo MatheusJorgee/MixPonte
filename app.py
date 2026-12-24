@@ -7,6 +7,7 @@ import secrets
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ import requests
 from dotenv import load_dotenv
 from flask import Flask, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
+from werkzeug.serving import WSGIRequestHandler
 
 import spotify
 from matching import Track, classify, clean, read_list
@@ -26,6 +28,7 @@ APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o pro
 TOKEN_FILE = APP_DIR / ".token.json"
 LOG_FILE = APP_DIR / ".resultados.jsonl"
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
+SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
 NO_CLIENT_ID = "Falta o SPOTIFY_CLIENT_ID no arquivo .env. Veja o README e reinicie o programa."
 CHECK = "Confira no Spotify se a playlist foi criada antes de tentar de novo."
@@ -245,6 +248,34 @@ def find(token, track, invertible=False):
     return result
 
 
+def find_all(token, job):
+    """Busca as músicas em paralelo, na ordem da origem; o primeiro erro para as que ainda não começaram."""
+    tracks, failed = job["tracks"], threading.Event()
+
+    def work(track):
+        if failed.is_set():  # a fila é em ordem: quem lê os resultados chega ao erro antes desta
+            return None
+        try:
+            return find(token, track, job["source"][0] == "lista")
+        except Exception:
+            failed.set()
+            raise
+
+    def report(number):
+        job["progress"] = {"current": number, "total": len(tracks), "title": tracks[number - 1].title}
+
+    report(1)
+    try:
+        with ThreadPoolExecutor(SEARCH_WORKERS) as pool:
+            results = []
+            for number, future in enumerate([pool.submit(work, track) for track in tracks], 1):
+                report(number)
+                results.append(future.result())
+            return results
+    finally:
+        job.pop("progress", None)
+
+
 def match(token, track):
     cleaned = clean(track)
     title = cleaned.title or track.title
@@ -326,14 +357,8 @@ def review():
     if not token:
         return ask_login()
     if "results" not in job:
-        # shortcut: busca em série dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        results = []
-        try:
-            for number, track in enumerate(job["tracks"], 1):
-                job["progress"] = {"current": number, "total": len(job["tracks"]), "title": track.title}
-                results.append(find(token, track, job["source"][0] == "lista"))
-        finally:
-            job.pop("progress", None)
+        # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
+        results = find_all(token, job)
         if STATE.get("job") is not job:  # outro mix foi colado durante a busca
             return redirect("/review")
         # a primeira busca vale: os índices da tela apontam para ela
@@ -552,12 +577,18 @@ def already_running(port=8888):
         return False
 
 
+class Handler(WSGIRequestHandler):
+    def log_request(self, *args):
+        self.path = self.path.split("?")[0]  # a volta do login traz o code na URL
+        super().log_request(*args)
+
+
 def main():
     # shortcut: dois cliques no mesmo segundo ainda passam; usar trava do sistema se acontecer
     if already_running():
         print("O MixPonte já está aberto em http://127.0.0.1:8888")
         return
-    app.run(host="127.0.0.1", port=8888, debug=False)
+    app.run(host="127.0.0.1", port=8888, debug=False, request_handler=Handler)
 
 
 if __name__ == "__main__":

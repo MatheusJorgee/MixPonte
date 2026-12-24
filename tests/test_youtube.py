@@ -18,7 +18,24 @@ def test_mix_personalizado_usa_o_video(lista):
     assert personal(u) and video_id(u) == "QjDuJfygyTk"
 
 
-@pytest.mark.parametrize("u", ["", "abc", "https://youtu.be/ctETsCsIRgk",
+@pytest.mark.parametrize("u", [
+    "https://youtu.be/ctETsCsIRgk", "youtu.be/ctETsCsIRgk?si=abc&t=10",
+    "https://www.youtube.com/watch?v=ctETsCsIRgk", "https://m.youtube.com/watch?app=desktop&v=ctETsCsIRgk&t=3s",
+    "https://music.youtube.com/watch?v=ctETsCsIRgk&si=x", "https://youtube.com/shorts/ctETsCsIRgk",
+    "https://www.youtube.com/shorts/ctETsCsIRgk/?feature=share", "https://youtu.be/ctETsCsIRgk?list=RDMM"])
+def test_link_de_um_video(u):
+    assert video_id(u) == "ctETsCsIRgk" and playlist_id(u) is None
+
+
+def test_link_curto_com_lista_vale_a_lista():
+    assert video_id("https://youtu.be/QjDuJfygyTk?list=RDctETsCsIRgk") == "ctETsCsIRgk"
+    assert playlist_id("https://youtu.be/QjDuJfygyTk?list=PLFgquLnL59alCl") == "PLFgquLnL59alCl"
+
+
+@pytest.mark.parametrize("u", ["", "abc", "https://youtu.be/", "https://youtu.be/curto", "https://youtube.com/ctETsCsIRgk",
+    "https://youtu.be/ctETsCsIRgk/outra", "https://evil.com/shorts/ctETsCsIRgk", "https://evil.com/watch?v=ctETsCsIRgk",
+    "https://youtube.com/watch?v=ctETsCsIRgk&list=WL", "https://youtube.com/watch?v=ctETsCsIRg٣",
+    "https://youtu.be/ctETsCsIRgé", "https://youtube.com/playlist?list=RDctETsCsIRgé",
     "https://youtube.com/playlist?list=RDMM",
     "https://evil.com/playlist?list=RDctETsCsIRgk", "https://[youtube.com"])
 def test_links_invalidos(u):
@@ -73,6 +90,7 @@ def test_link_sem_https():
     ("music.youtube.com/watch?v=ctETsCsIRgk&list=OLAK5uy_abcdefghij", "OLAK5uy_abcdefghij"),
     ("https://youtube.com/playlist?list=RDctETsCsIRgk", None),
     ("https://youtube.com/playlist?list=PL123", None),
+    ("https://youtube.com/playlist?list=PLFgquLnL59alClé", None),
     ("https://evil.com/playlist?list=PLFgquLnL59alCl", None),
     ("https://[youtube.com", None), ("abc", None)])
 def test_link_de_playlist(u, expected):
@@ -106,8 +124,9 @@ def test_playlist_grande_e_cortada_com_aviso(count, note):
     assert len(tracks) == 100 and note in text
 
 
-def test_capa_so_com_id_de_video_valido():
-    assert read_playlist("PLx", Playlist([item(1, videoId="../x")]))[2] is None
+@pytest.mark.parametrize("video", ["../x", "ctETsCsIRgé"])
+def test_capa_so_com_id_de_video_valido(video):
+    assert read_playlist("PLx", Playlist([item(1, videoId=video)]))[2] is None
 
 
 @pytest.mark.parametrize("client", [Playlist([]), Playlist([item(1, isAvailable=False)]), object()])

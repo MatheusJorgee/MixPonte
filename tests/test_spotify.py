@@ -1,5 +1,7 @@
 import base64
 import hashlib
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -88,7 +90,7 @@ def ok():
 def test_429(http):
     http.responses += [Response(429, headers={"Retry-After": "2"}), ok()]
     assert spotify.search("tok", "x") == []
-    assert http.sleeps == [2]
+    assert http.sleeps == pytest.approx([2], abs=0.1)
 
 
 def test_429_no_maximo_3_repeticoes(http):
@@ -96,7 +98,7 @@ def test_429_no_maximo_3_repeticoes(http):
     with pytest.raises(spotify.SpotifyError) as e:
         spotify.search("tok", "x")
     assert e.value.status == 429
-    assert len(http.calls) == 4 and http.sleeps == [2, 2, 2]
+    assert len(http.calls) == 4 and http.sleeps == pytest.approx([2, 2, 2], abs=0.1)
 
 
 @pytest.mark.parametrize("body", [
@@ -164,7 +166,7 @@ def test_429_espera_longa_nao_trava(http):
 def test_429_no_limite_ainda_espera(http):
     http.responses += [Response(429, headers={"Retry-After": "30"}), ok()]
     assert spotify.search("tok", "x") == []
-    assert http.sleeps == [30]
+    assert http.sleeps == pytest.approx([30], abs=0.1)
 
 
 def test_429_espera_longa_no_lote_vira_falha_parcial(http):
@@ -277,3 +279,48 @@ def test_capa_403(http):
     with pytest.raises(spotify.SpotifyError) as e:
         spotify.set_cover("tok", "p1", JPEG)
     assert e.value.status == 403
+
+
+@pytest.mark.parametrize("call,body", [
+    (lambda: spotify.search("tok", "x"), {}),
+    (lambda: spotify.search("tok", "x"), []),
+    (lambda: spotify.search("tok", "x"), {"tracks": None}),
+    (lambda: spotify.search("tok", "x"), {"tracks": {"items": [{"name": "segredo"}]}}),
+    (lambda: spotify.get_token("cid", "uri", "code", "ver"), {"access_token": "segredo"}),
+    (lambda: spotify.refresh("cid", "r1"), {"token_type": "segredo"}),
+    (lambda: spotify.create_playlist("tok", "Mix", ["u"]), {"id": "segredo"}),
+    (lambda: spotify.create_playlist("tok", "Mix", ["u"]), {"external_urls": {"spotify": "segredo"}})])
+def test_sucesso_incompleto_vira_spotify_error(http, call, body):
+    http.responses += [Response(200, body)]
+    with pytest.raises(spotify.SpotifyError, match="inesperada") as e:
+        call()
+    assert "segredo" not in str(e.value) and e.value.__suppress_context__ and len(http.calls) == 1
+
+
+def test_429_segura_as_outras_buscas(monkeypatch):
+    """Enquanto uma busca espera o Retry-After, nenhuma outra sai; e esperas simultâneas não se somam."""
+    calls, refused, lock, both = [], [], threading.Lock(), threading.Barrier(2, timeout=5)
+
+    def request(method, url, **kw):
+        query = kw["params"]["q"]
+        with lock:
+            calls.append((query, time.monotonic()))
+            first = query != "c" and query not in refused
+            if first:
+                refused.append(query)
+        if first:
+            both.wait()
+            return Response(429, headers={"Retry-After": "1"})
+        return ok()
+
+    monkeypatch.setattr(requests, "request", request)
+    start = time.monotonic()
+    threads = [threading.Thread(target=spotify.search, args=("tok", q)) for q in "ab"]
+    for thread in threads:
+        thread.start()
+    time.sleep(0.3)
+    spotify.search("tok", "c")
+    for thread in threads:
+        thread.join(5)
+    assert sorted(q for q, _ in calls) == ["a", "a", "b", "b", "c"]
+    assert all(0.9 < when - start < 1.8 for _, when in calls[2:])

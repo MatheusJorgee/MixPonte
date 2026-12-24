@@ -3,7 +3,9 @@ import base64
 import hashlib
 import json
 import secrets
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -15,6 +17,8 @@ ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
 SCOPE = "playlist-modify-private ugc-image-upload"
 MAX_WAIT = 30  # segundos de Retry-After que vale a pena esperar
+UNEXPECTED = "O Spotify respondeu de forma inesperada."
+PAUSE = threading.Lock()  # preso durante um Retry-After: a pausa vale para todas as chamadas, não só a que levou o 429
 MAX_COVER = 190_000  # bytes; em base64 cabe no limite de 256 KB do Spotify
 
 
@@ -40,6 +44,8 @@ class PartialError(SpotifyError):
 def _call(method, url, empty=False, **kw):
     """empty=True: o sucesso vem sem corpo."""
     for attempt in range(4):
+        with PAUSE:
+            pass
         # "from None": a exceção original pode carregar o corpo da resposta (com o token)
         try:
             response = requests.request(method, url, timeout=15, **kw)
@@ -59,7 +65,9 @@ def _call(method, url, empty=False, **kw):
                 seconds = int(wait) if wait.isdigit() else 1
                 if seconds > MAX_WAIT:  # não prender a requisição web
                     raise SpotifyError("O Spotify pediu uma pausa longa. Tente de novo mais tarde.", status)
-                time.sleep(seconds)
+                until = time.monotonic() + seconds
+                with PAUSE:  # quem esperou a pausa de outra chamada dorme só o que falta da sua
+                    time.sleep(max(0, until - time.monotonic()))
                 continue
         if status == 400:
             try:
@@ -74,7 +82,16 @@ def _call(method, url, empty=False, **kw):
         try:
             return response.json()
         except ValueError:
-            raise SpotifyError("O Spotify respondeu de forma inesperada.", status) from None
+            raise SpotifyError(UNEXPECTED, status) from None
+
+
+@contextmanager
+def _complete():
+    """Resposta de sucesso sem os campos esperados vira SpotifyError, sem levar o corpo junto."""
+    try:
+        yield
+    except (KeyError, TypeError, AttributeError, IndexError):
+        raise SpotifyError(UNEXPECTED) from None
 
 
 def _auth(token):
@@ -96,14 +113,16 @@ def get_token(client_id, redirect_uri, code, verifier):
     data = {"grant_type": "authorization_code", "client_id": client_id, "redirect_uri": redirect_uri,
             "code": code, "code_verifier": verifier}
     body = _call("POST", f"{ACCOUNTS}/api/token", data=data)
-    return body["access_token"], body["refresh_token"]
+    with _complete():
+        return body["access_token"], body["refresh_token"]
 
 
 def refresh(client_id, refresh_token):
     """Devolve (access, refresh); o Spotify nem sempre manda um refresh novo."""
     data = {"grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": client_id}
     body = _call("POST", f"{ACCOUNTS}/api/token", data=data)
-    return body["access_token"], body.get("refresh_token") or refresh_token
+    with _complete():
+        return body["access_token"], body.get("refresh_token") or refresh_token
 
 
 def save_refresh(token, path=".token.json"):
@@ -129,18 +148,20 @@ def forget_refresh(path=".token.json"):
 def search(token, query):
     body = _call("GET", f"{API}/search", headers=_auth(token),
                  params={"type": "track", "limit": 10, "q": query[:250]})
-    return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"],
-                  ((t.get("album") or {}).get("images") or [{}])[-1].get("url", ""))  # a última é a menor
-            for t in body["tracks"]["items"] if t]
+    with _complete():
+        return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"],
+                      ((t.get("album") or {}).get("images") or [{}])[-1].get("url", ""))  # a última é a menor
+                for t in body["tracks"]["items"] if t]
 
 
 def create_playlist(token, name, uris):
     """Cria a playlist privada; devolve (url, quantas entraram)."""
     playlist = _call("POST", f"{API}/me/playlists", headers=_auth(token),
                      json={"name": name, "public": False})
-    url = playlist["external_urls"]["spotify"]
+    with _complete():
+        url, playlist_id = playlist["external_urls"]["spotify"], playlist["id"]
     try:
-        return url, add_items(token, playlist["id"], uris)
+        return url, add_items(token, playlist_id, uris)
     except PartialError as error:
         error.url = url
         raise

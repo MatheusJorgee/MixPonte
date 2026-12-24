@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
+from werkzeug.serving import make_server
 
 import app as web
 import spotify
@@ -318,7 +319,7 @@ def test_erro_do_youtube(client, fake):
 
 
 def test_link_invalido(client):
-    assert "Não consigo usar esse link" in post(client, "/mix", text="https://youtube.com/watch?v=ctETsCsIRgk").text
+    assert "Não consigo usar esse link" in post(client, "/mix", text="https://youtube.com/watch?v=ctETsCsIRgk&list=WL").text
 
 
 def test_sem_client_id(client, fake, monkeypatch):
@@ -763,13 +764,18 @@ def test_progresso_durante_a_busca(client, fake, monkeypatch):
     seen = []
 
     def search(token, query):
-        seen.append(new_client().get("/progress").json)
+        number = [track.title for track in MIX].index(next(t.title for t in MIX if query.startswith(t.title))) + 1
+        limit = time.time() + 5
+        while (now := new_client().get("/progress").json)["current"] < number and time.time() < limit:
+            time.sleep(0.01)  # as anteriores ainda não terminaram
+        seen.append(now)
         return fake.search(token, query)
 
     monkeypatch.setattr(spotify, "search", search)
     client.get("/review")
     assert seen[0] == {"current": 1, "total": 4, "title": "Timidez"}
     assert seen[-1] == {"current": 4, "total": 4, "title": "Xote <b>"}
+    assert [now["current"] for now in seen] == sorted(now["current"] for now in seen)
     assert client.get("/progress").json == {}
 
 
@@ -784,7 +790,7 @@ def test_progresso_de_mix_substituido_ou_com_erro_some(client, fake, monkeypatch
 
     monkeypatch.setattr(spotify, "search", search)
     client.get("/review")
-    assert seen == [{}]
+    assert seen and not any(seen)
     del web.STATE["job"]["stale"]
     assert client.get("/progress").json == {}
 
@@ -956,7 +962,7 @@ def test_campo_vazio_avisa(client, fake):
 
 @pytest.mark.parametrize("text", [
     "https://open.spotify.com/playlist/37i9dQ", "open.spotify.com/playlist/37i9dQ", "https://evil.com/?list=" + "RD" + "a" * 11,
-    "youtube.com", "www.exemplo.xyz", "https://youtu.be/ctETsCsIRgk", "https://[youtube.com", "HTTPS://EXEMPLO.COM"])
+    "youtube.com", "www.exemplo.xyz", "https://youtu.be/curto", "https://[youtube.com", "HTTPS://EXEMPLO.COM"])
 def test_link_que_nao_serve_avisa_e_nunca_vira_texto(client, fake, text):
     html = post(client, "/mix", text=text).text
     assert "Não consigo usar esse link" in html and not fake.names and "job" not in web.STATE
@@ -995,3 +1001,79 @@ def test_link_sem_https_e_com_espacos(client, fake):
 
 def test_paginas_nao_pedem_nada_de_fora(client):
     assert not re.search(r"@import|url\(|<link|<script src", client.get("/").text)
+
+
+def numbers(count):
+    """Lista de texto com músicas que o Spotify tem, uma por número."""
+    return "\n".join(f"Banda {n} - Faixa {n}" for n in range(count))
+
+
+def test_busca_em_paralelo_mantem_a_ordem(client, fake, monkeypatch):
+    lock, active, most = threading.Lock(), [0], [0]
+
+    def search(token, query):
+        with lock:
+            active[0] += 1
+            most[0] = max(most[0], active[0])
+        number = int(query.split()[1])
+        time.sleep(0.03 if number % 4 == 0 else 0.005)  # as primeiras terminam por último
+        with lock:
+            active[0] -= 1
+        return [Track(f"Faixa {number}", [f"Banda {number}"], 100, f"uri:{number}")]
+
+    monkeypatch.setattr(spotify, "search", search)
+    confirm(client, send(client, text=numbers(20)))
+    assert fake.created[0][2] == [f"uri:{n}" for n in range(20)]
+    assert 1 < most[0] <= web.SEARCH_WORKERS <= 5
+
+
+@pytest.mark.parametrize("status,message", [(429, "pausa longa"), (401, "Entre de novo")])
+def test_erro_em_uma_busca_para_as_outras(client, fake, monkeypatch, status, message):
+    """Nem com a primeira ainda em andamento as que estão na fila podem sair."""
+    asked, failed = [], threading.Event()
+
+    def search(token, query):
+        asked.append(query)
+        if query.startswith("Faixa 0 "):
+            assert failed.wait(5)
+            time.sleep(0.1)
+            return [Track("Faixa 0", ["Banda 0"], 100, "uri:0")]
+        if query.startswith("Faixa 1 "):
+            failed.set()
+            raise spotify.SpotifyError("O Spotify pediu uma pausa longa.", status)
+        failed.wait(5)
+        time.sleep(0.02)
+        return [Track("Faixa", ["Banda"], 100, "uri:x")]
+
+    monkeypatch.setattr(spotify, "search", search)
+    assert message in send(client, text=numbers(40))
+    assert len({query.split()[1] for query in asked if query.startswith("Faixa")}) <= web.SEARCH_WORKERS
+    assert "results" not in web.STATE["job"] and client.get("/progress").json == {}
+
+
+def test_link_de_um_video_carrega_o_mix_dele(client, fake):
+    confirm(client, send(client, text="https://youtu.be/ctETsCsIRgk?si=x"))
+    assert fake.mixes == ["ctETsCsIRgk"] and fake.created[0][1] == "Mix: Timidez"
+    assert "playlist/abc" in send(client, text="https://youtube.com/shorts/ctETsCsIRgk")
+    assert len(fake.created) == 1
+
+
+def test_log_do_servidor_nao_mostra_o_code(client, fake, caplog):
+    caplog.set_level("INFO")
+    server = make_server("127.0.0.1", 0, web.app, request_handler=web.Handler)
+    thread = threading.Thread(target=server.handle_request)
+    thread.start()
+    with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as sock:
+        sock.sendall(b"GET /callback?code=SEGREDO&state=x HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        assert b"302" in sock.recv(100)
+    thread.join(5)
+    server.server_close()
+    assert "GET /callback" in caplog.text and "SEGREDO" not in caplog.text
+
+
+def test_servidor_usa_o_log_sem_code(monkeypatch):
+    runs = []
+    monkeypatch.setattr(web, "already_running", lambda: False)
+    monkeypatch.setattr(web.app, "run", lambda **kw: runs.append(kw))
+    web.main()
+    assert runs[0]["request_handler"] is web.Handler and runs[0]["host"] == "127.0.0.1"

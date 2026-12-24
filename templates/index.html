@@ -10,7 +10,7 @@
   <textarea id="text" name="text" rows="1" required autocomplete="off" spellcheck="false" aria-describedby="accepts" placeholder="Link, lista ou música…"></textarea>
   <button>Buscar</button>
 </form>
-<p class="meta" id="accepts">Mix ou playlist do YouTube, lista com uma música por linha ou nome de uma música.</p>
+<p class="meta" id="accepts">Vídeo, mix ou playlist do YouTube, lista com uma música por linha ou nome de uma música.</p>
 <noscript><p class="meta">A busca pode levar um minuto. Aguarde a página carregar.</p></noscript>
 <progress id="bar" aria-label="Busca das músicas" hidden></progress>
 <p role="status" id="wait"></p>
@@ -47,7 +47,7 @@
     if (!event.repeat) paste.requestSubmit();
   });
   text.addEventListener("paste", () => setTimeout(() => {
-    if (/^\s*\S*list=(RD|PL|OLAK5uy_)\S*\s*$/.test(text.value)) paste.requestSubmit();
+    if (/^\s*\S*(list=(RD|PL|OLAK5uy_)|youtu\.be\/|\/shorts\/|\/watch\?v=)\S*\s*$/.test(text.value)) paste.requestSubmit();
   }));
   paste.addEventListener("submit", event => {
     if (sent) return event.preventDefault();

@@ -22,11 +22,12 @@ Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
 Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`). Há um campo só; o app entende sozinho o que você colou:
 
 - **Link de mix** do YouTube ou YouTube Music (`list=RD...`, até 50 músicas).
+- **Link de um vídeo** (`youtu.be/...`, `watch?v=...` ou `shorts/...`): carrega o mix daquele vídeo.
 - **Link de playlist** ou álbum (`list=PL...` ou `OLAK5uy_...`), pública ou não listada. Entram até 100 músicas; o app avisa quando corta.
 - **Várias linhas**: lista com uma música por linha, `Artista - Música` (até 100). Linha sem artista vai para "Conferir".
 - **Uma linha de texto**: nome de música ou de artista. O app usa o primeiro resultado do YouTube Music, carrega o mix dessa música e mostra na prévia qual foi ("Mix a partir de «Título – Artista»").
 
-Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e colar um link de mix ou playlist já inicia a busca. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
+Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e colar um link de vídeo, mix ou playlist já inicia a busca. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
 
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 

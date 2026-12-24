@@ -6,7 +6,8 @@ from ytmusicapi import YTMusic
 
 from matching import LIMIT, Track
 
-HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+VIDEO = r"(?a:[\w-]{11})"  # id de vídeo; (?a:) porque \w também aceita letras com acento
 # com http, www ou barra depois do domínio; sem isso, só finais comuns ("will.i.am" é artista)
 LINK = re.compile(r"(?i:\S*://\S*|www\.\S+|(?:[\w-]+\.)+(?:com|br|net|org|be)(?:[/?:#]\S*)?)|(?:[\w-]+\.)+[a-z]{2,}/\S+")
 NO_PLAYLIST = ("Não consegui ler essa playlist. Confira se ela existe, tem músicas e é pública "
@@ -23,32 +24,40 @@ def personal(url):
 
 
 def query(url):
-    """Parâmetros de um link do YouTube; vazio se não for um."""
+    """Parâmetros de um link do YouTube ("v" também vem de youtu.be/ID e shorts/ID); vazio se não for um."""
     url = url.strip()
     if "://" not in url:
         url = "https://" + url
     try:
         parts = urlparse(url)
-        return parse_qs(parts.query) if parts.hostname in HOSTS else {}
     except ValueError:  # urlparse recusa colchetes soltos, com mensagem em inglês
         return {}
+    if parts.hostname not in HOSTS:
+        return {}
+    params = parse_qs(parts.query)
+    folder = "/" if parts.hostname == "youtu.be" else "/shorts/"
+    if short := re.fullmatch(rf"{folder}({VIDEO})/?", parts.path):
+        params["v"] = [short[1]]
+    return params
 
 
 def playlist_id(url):
     """Id de uma playlist comum ou de um álbum; None para mix ou outra coisa."""
     found = query(url).get("list", [""])[0]
-    return found if re.fullmatch(r"(?:PL|OLAK5uy_)[\w-]{10,}", found) else None
+    return found if re.fullmatch(r"(?:PL|OLAK5uy_)(?a:[\w-]{10,})", found) else None
 
 
 def video_id(url):
+    """O vídeo cujo mix será lido, de um link de mix ou de um vídeo só."""
     params = query(url)
-    match = re.fullmatch(r"RD(?:AMVM)?([\w-]{11})", params.get("list", [""])[0])
+    match = re.fullmatch(rf"RD(?:AMVM)?({VIDEO})", params.get("list", [""])[0])
     if match:
         return match[1]
     video = params.get("v", [""])[0]
-    if params and personal(url) and re.fullmatch(r"[\w-]{11}", video):
-        return video  # usa o mix da música que está tocando
-    raise ValueError("Não consigo usar esse link. Cole o link de um mix ou de uma playlist do YouTube, "
+    # vídeo sozinho ou tocando em um mix personalizado; outras listas são recusadas, para não trocar uma pela outra
+    if ("list" not in params or personal(url)) and re.fullmatch(VIDEO, video):
+        return video
+    raise ValueError("Não consigo usar esse link. Cole o link de um vídeo, mix ou playlist do YouTube, "
                      "ou escreva o nome de uma música.")
 
 
@@ -77,7 +86,7 @@ def find_song(text, client=None):
     try:
         client = client or YTMusic()
         songs = [(s["videoId"], s["title"], [a["name"] for a in s.get("artists") or []])
-                 for s in client.search(text, filter="songs") if re.fullmatch(r"[\w-]{11}", s.get("videoId") or "")]
+                 for s in client.search(text, filter="songs") if re.fullmatch(VIDEO, s.get("videoId") or "")]
     except Exception as error:
         raise RuntimeError("O YouTube não respondeu como esperado.") from error
     if not songs:
@@ -105,4 +114,4 @@ def read_playlist(playlist_id, client=None):
     elif len(data["tracks"]) > LIMIT:
         note = f"A playlist tem mais de {LIMIT} músicas; usei só as {LIMIT} primeiras."
     return (str(data.get("title") or "Playlist do YouTube"), tracks,
-            video if re.fullmatch(r"[\w-]{11}", video) else None, note)
+            video if re.fullmatch(VIDEO, video) else None, note)
