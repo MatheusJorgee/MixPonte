@@ -1,5 +1,6 @@
 import functools
 import re
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -55,6 +56,11 @@ def fake(monkeypatch):
 
 @pytest.fixture
 def client(fake):
+    return new_client()
+
+
+def new_client():
+    """Um por thread."""
     client = web.app.test_client()
     client.get = functools.partial(client.get, base_url=BASE)
     client.post = functools.partial(client.post, base_url=BASE)
@@ -102,8 +108,9 @@ def test_conferir_sem_escolha_nao_entra(client, fake):
 
 def test_envio_repetido_nao_duplica(client, fake):
     _, mix = review(client)
-    post(client, "/create", mix=mix, certa=["0"])
-    assert post(client, "/create", mix=mix, certa=["0"]).location == "/"
+    for _ in range(2):
+        assert "playlist/abc" in post(client, "/create", mix=mix, certa=["0"]).text
+    assert "playlist/abc" in client.get("/review").text
     assert len(fake.created) == 1
 
 
@@ -216,3 +223,129 @@ def test_sem_client_id(client, fake, monkeypatch):
     assert "SPOTIFY_CLIENT_ID" in client.get("/").text
     response = post(client, "/mix", link=LINK)
     assert response.status_code == 200 and "SPOTIFY_CLIENT_ID" in response.text
+
+
+def test_revisao_lenta_nao_sobrescreve_mix_novo(client, fake, monkeypatch):
+    other = [Track("Outra", ["Alguem"], 100)]
+    monkeypatch.setitem(FOUND, "Outra", [Track("Outra", ["Alguem"], 100, "uri:outra")])
+    login(client)
+    newer = []
+
+    def search(token, query):
+        if not newer:  # no meio da busca do mix A, o usuário cola o mix B e revisa
+            newer.append(None)
+            monkeypatch.setattr(web, "read_mix", lambda video: other)
+            post(client, "/mix", link=LINK)
+            newer[0] = re.search(r'name="mix" value="([^"]+)"', client.get("/review").text)[1]
+        return fake.search(token, query)
+
+    monkeypatch.setattr(spotify, "search", search)
+    client.get("/review")
+    post(client, "/create", mix=newer[0], certa=["0"])
+    assert [uris for _, _, uris in fake.created] == [["uri:outra"]]
+
+
+class Slow:
+    """create_playlist que fica parado até release()."""
+    def __init__(self, fake, monkeypatch, error=None):
+        self.entered, self.go, self.calls = threading.Event(), threading.Event(), 0
+
+        def create_playlist(*args):
+            self.calls += 1
+            self.entered.set()
+            assert self.go.wait(5)
+            if error:
+                raise error
+            return fake.create_playlist(*args)
+
+        monkeypatch.setattr(spotify, "create_playlist", create_playlist)
+
+    def submit(self, mix):
+        """/create em outra thread; devolve (thread, respostas)."""
+        responses = []
+        client = new_client()
+        thread = threading.Thread(target=lambda: responses.append(post(client, "/create", mix=mix, certa=["0"])),
+                                  daemon=True)
+        thread.start()
+        return thread, responses
+
+    def release(self, *submits):
+        self.go.set()
+        for thread, _ in submits:
+            thread.join(5)
+        return [responses[0].text for _, responses in submits]
+
+
+def test_nada_e_oferecido_enquanto_cria(client, fake, monkeypatch):
+    _, mix = review(client)
+    slow = Slow(fake, monkeypatch)
+    first = slow.submit(mix)
+    assert slow.entered.wait(5)
+    during_review = client.get("/review").text
+    during_mix = post(client, "/mix", link=LINK).text
+    page, = slow.release(first)
+    for text in [during_review, during_mix]:
+        assert "sendo criada" in text and "Criar playlist privada" not in text
+    assert "playlist/abc" in page and slow.calls == 1
+
+
+def test_clique_duplo_termina_no_link(client, fake, monkeypatch):
+    _, mix = review(client)
+    slow = Slow(fake, monkeypatch)
+    first = slow.submit(mix)
+    assert slow.entered.wait(5)
+    second = slow.submit(mix)
+    second[0].join(0.3)
+    pages = slow.release(first, second)
+    assert all("playlist/abc" in page for page in pages) and slow.calls == 1
+
+
+def test_clique_duplo_com_falha_nao_tenta_de_novo(client, fake, monkeypatch):
+    _, mix = review(client)
+    slow = Slow(fake, monkeypatch, spotify.SpotifyError("Não foi possível falar com o Spotify."))
+    first = slow.submit(mix)
+    assert slow.entered.wait(5)
+    second = slow.submit(mix)
+    second[0].join(0.3)
+    pages = slow.release(first, second)
+    assert all("Confira no Spotify" in page for page in pages) and slow.calls == 1
+
+
+@pytest.mark.parametrize("error", [spotify.SpotifyError("Não foi possível falar com o Spotify."),
+                                   spotify.SpotifyError("O Spotify respondeu com erro 500.", 500),
+                                   RuntimeError("x"), KeyError("id")])
+def test_falha_ao_criar_manda_conferir(client, fake, error):
+    _, mix = review(client)
+    fake.create_error = error
+    assert "Confira no Spotify" in post(client, "/create", mix=mix, certa=["0"]).text
+
+
+def test_musica_do_mix_faz_parte_do_rotulo(client):
+    html, _ = review(client)
+    labels = re.findall(r'<label class="pick"><input type="checkbox".*?</label>', html, re.S)
+    assert labels and all("No mix:" in label for label in labels)
+
+
+def contrast(a, b):
+    def luminance(color):
+        channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    low, high = sorted([luminance(a), luminance(b)])
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_borda_do_campo_tem_contraste(client):
+    css = client.get("/").text
+    colors = dict(re.findall(r"--(\w+):(#[0-9a-f]{6})", css))
+    border = colors[re.search(r"input\[type=text\][^}]*border:2px solid var\(--(\w+)\)", css)[1]]
+    assert contrast(border, colors["paper"]) >= 3 and contrast(border, "#ffffff") >= 3
+
+
+@pytest.mark.parametrize("request_,status", [
+    (lambda c: c.get("/nada"), 404), (lambda c: c.get("/create"), 405),
+    (lambda c: c.post("/create"), 400), (lambda c: c.get("/", headers={"Host": "evil.com"}), 400)])
+def test_paginas_de_erro_em_portugues(client, request_, status):
+    response = request_(client)
+    assert response.status_code == status
+    assert 'lang="pt-BR"' in response.text and "Voltar ao início" in response.text

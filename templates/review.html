@@ -14,8 +14,7 @@
   {% for number, r in groups.certa %}
     <li>
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}" checked>
-        {{ song(r.candidates[0], r.source) }}</label>
-      <span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
     </li>
   {% else %}<li>Nenhuma música neste grupo.</li>
   {% endfor %}
