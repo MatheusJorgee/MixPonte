@@ -1,7 +1,7 @@
 import pytest
 
 from matching import Track
-from youtube import personal, read_mix, video_id
+from youtube import personal, playlist_id, read_mix, read_playlist, video_id
 
 
 def test_links_validos():
@@ -19,7 +19,7 @@ def test_mix_personalizado_usa_o_video(lista):
 
 
 @pytest.mark.parametrize("u", ["", "abc", "https://youtu.be/ctETsCsIRgk",
-    "https://youtube.com/playlist?list=PL123", "https://youtube.com/playlist?list=RDMM",
+    "https://youtube.com/playlist?list=RDMM",
     "https://evil.com/playlist?list=RDctETsCsIRgk", "https://[youtube.com"])
 def test_links_invalidos(u):
     with pytest.raises(ValueError, match="Cole o link"):
@@ -66,3 +66,51 @@ def test_link_sem_https():
     for u in ["youtube.com/playlist?list=RDctETsCsIRgk",
               " music.youtube.com/playlist?list=RDAMVMctETsCsIRgk "]:
         assert video_id(u) == "ctETsCsIRgk"
+
+
+@pytest.mark.parametrize("u,expected", [
+    ("https://youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"),
+    ("music.youtube.com/watch?v=ctETsCsIRgk&list=OLAK5uy_abcdefghij", "OLAK5uy_abcdefghij"),
+    ("https://youtube.com/playlist?list=RDctETsCsIRgk", None),
+    ("https://youtube.com/playlist?list=PL123", None),
+    ("https://evil.com/playlist?list=PLFgquLnL59alCl", None),
+    ("https://[youtube.com", None), ("abc", None)])
+def test_link_de_playlist(u, expected):
+    assert playlist_id(u) == expected
+
+
+def item(number, **extra):
+    return {"title": f"M{number}", "artists": [{"name": "A"}], "duration_seconds": 100,
+            "videoId": f"video{number:06d}", **extra}
+
+
+class Playlist:
+    def __init__(self, tracks, **data):
+        self.data = {"title": "Forró", "tracks": tracks, **data}
+
+    def get_playlist(self, playlistId, **kw):
+        self.kw = {"playlistId": playlistId, **kw}
+        return self.data
+
+
+def test_le_playlist_e_pula_indisponivel():
+    client = Playlist([item(1, isAvailable=False), item(2), item(3, artists=None)], trackCount=3)
+    assert read_playlist("PLx", client) == ("Forró", [Track("M2", ["A"], 100), Track("M3", [], 100)],
+                                            "video000002", "")
+    assert client.kw == {"playlistId": "PLx", "limit": 101}
+
+
+@pytest.mark.parametrize("count,note", [(182, "82 ficaram de fora"), (None, "mais de 100")])
+def test_playlist_grande_e_cortada_com_aviso(count, note):
+    name, tracks, _, text = read_playlist("PLx", Playlist([item(n) for n in range(101)], trackCount=count))
+    assert len(tracks) == 100 and note in text
+
+
+def test_capa_so_com_id_de_video_valido():
+    assert read_playlist("PLx", Playlist([item(1, videoId="../x")]))[2] is None
+
+
+@pytest.mark.parametrize("client", [Playlist([]), Playlist([item(1, isAvailable=False)]), object()])
+def test_playlist_vazia_privada_ou_inexistente(client):
+    with pytest.raises(RuntimeError, match="Não consegui ler essa playlist"):
+        read_playlist("PLx", client)

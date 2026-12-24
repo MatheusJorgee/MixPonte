@@ -229,7 +229,7 @@ def test_host_estranho(client):
 
 @pytest.mark.parametrize("method,url,notice", [
     ("post", "/create", "Essa revisão não vale mais"),
-    ("get", "/review", "Cole o link de um mix para começar")])
+    ("get", "/review", "Cole um link ou uma lista para começar")])
 def test_sem_estado(client, method, url, notice):
     response = post(client, url) if method == "post" else client.get(url)
     assert response.location == "/"
@@ -309,7 +309,7 @@ def test_erro_do_youtube(client, fake):
 
 
 def test_link_invalido(client):
-    assert "Cole o link de um mix de música" in post(client, "/mix", link="abc").text
+    assert "Cole o link de um mix" in post(client, "/mix", link="abc").text
 
 
 def test_sem_client_id(client, fake, monkeypatch):
@@ -656,10 +656,10 @@ def test_certa_nao_busca_de_novo(client, fake):
                                         ("abc", None)])
 def test_leitura_nova_que_falha_nao_oferece_o_mix_anterior(client, fake, link, error):
     login(client)
-    assert "mix já lido" in client.get("/").text
+    assert "já foi lido" in client.get("/").text
     fake.read_error = error
-    assert "mix já lido" not in post(client, "/mix", link=link).text
-    assert "mix já lido" not in client.get("/").text
+    assert "já foi lido" not in post(client, "/mix", link=link).text
+    assert "já foi lido" not in client.get("/").text
 
 
 @pytest.mark.parametrize("already", ["nada", "done"])
@@ -870,3 +870,74 @@ def test_falha_ao_criar_guarda_as_escolhas(client, fake):
     confirm(client, html, escolha1="0", name="Forró")
     assert fake.created == [("token", "Forró", ["uri:mesa", "uri:xote"])]
     assert fake.covers == [("abc", b"\xff\xd8\xffnova")]
+
+
+PL = "https://youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+
+
+@pytest.fixture
+def playlist(monkeypatch):
+    reads = {"name": "Forró bom", "tracks": MIX, "video": "video000001", "note": ""}
+
+    def read_playlist(playlist_id):
+        return reads["name"], reads["tracks"], reads["video"], reads["note"]
+
+    monkeypatch.setattr(web, "read_playlist", read_playlist)
+    return reads
+
+
+def send(client, **data):
+    """Cola link ou lista já logado e devolve a prévia."""
+    spotify.save_refresh("salvo", web.TOKEN_FILE)
+    assert post(client, "/mix", **data).location == "/review"
+    return client.get("/review").text
+
+
+def test_tela_mostra_origem_e_destino(client):
+    html = client.get("/").text
+    assert "Origem" in html and "Destino" in html and "em breve" in html
+    assert 'name="lista"' in html and 'name="link"' in html
+
+
+def test_playlist_usa_nome_capa_e_aviso(client, fake, playlist):
+    playlist["note"] = "82 ficaram de fora."
+    preview = send(client, link=PL)
+    assert 'value="Forró bom"' in preview and "82 ficaram de fora" in preview and not fake.created
+    assert "Na playlist:" in preview and "No mix:" not in preview
+    html = confirm(client, preview).text
+    assert fake.created == [("renovado", "Forró bom", ["uri:timidez", "uri:xote"])]
+    assert fake.downloads[0][0] == "https://i.ytimg.com/vi/video000001/hqdefault.jpg"
+    assert "82 ficaram de fora" in html
+
+
+def test_mesma_playlist_nao_duplica_e_outra_origem_le_de_novo(client, fake, playlist):
+    confirm(client, send(client, link=PL))
+    assert "playlist/abc" in send(client, link=PL + "&si=x")
+    assert len(fake.created) == 1
+    assert "playlist/abc" not in send(client, link=LINK)
+
+
+def test_lista_de_texto(client, fake):
+    preview = send(client, lista="Cavalo de Pau - Timidez\nFalamansa - Xote <b>\nSumida")
+    assert 'value="Minha lista"' in preview and checked(preview) == ["0", "1"]
+    assert "0:00" not in preview and "Na lista:" in preview
+    assert "placeholder.gif" not in preview and 'src="data:image/gif' in preview
+    html = confirm(client, preview).text
+    assert fake.created == [("renovado", "Minha lista", ["uri:timidez", "uri:xote"])]
+    assert not fake.downloads and not fake.covers and "0:00" not in html and "capa" not in web.STATE.get("notice", "")
+    assert "playlist/abc" in send(client, lista="1. Cavalo de Pau - Timidez\n\nFalamansa - Xote <b>\nSumida")
+    assert len(fake.created) == 1
+
+
+def test_lista_na_ordem_invertida(client, fake):
+    preview = send(client, lista="Timidez - Cavalo de Pau")
+    assert checked(preview) == ["0"] and "Na lista: Timidez · Cavalo de Pau" in preview
+
+
+def test_linha_sem_artista_vai_para_conferir(client, fake):
+    preview = send(client, lista="Timidez")
+    assert checked(preview) == [] and "Conferir (1)" in preview
+
+
+def test_lista_vazia_avisa(client, fake):
+    assert "pelo menos uma música" in post(client, "/mix", lista="  \n ").text

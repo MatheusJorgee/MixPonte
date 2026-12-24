@@ -1,6 +1,6 @@
 # MixPonte (nome provisório)
 
-Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. Nada é criado antes de você conferir e confirmar.
+Página local que cria uma playlist privada no Spotify a partir de um mix do YouTube, de uma playlist do YouTube ou de uma lista de músicas em texto. Nada é criado antes de você conferir e confirmar.
 
 ## Preparar
 
@@ -19,11 +19,17 @@ Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. 
 
 Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
 
-Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e cole o link do mix. Colar já busca as músicas. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
+Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e escolha a origem (o destino, por enquanto, é só o Spotify):
+
+- **Mix** do YouTube ou YouTube Music (`list=RD...`, até 50 músicas).
+- **Playlist** comum ou álbum (`list=PL...` ou `OLAK5uy_...`), pública ou não listada. Entram até 100 músicas; o app avisa quando corta.
+- **Lista de texto**: uma música por linha, `Artista - Música` (até 100). Linha sem artista vai para "Conferir".
+
+Colar o link já busca as músicas. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
 
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 
-Cada busca é anotada em `.resultados.jsonl` (músicas do mix e candidatos, sem tokens), para ajustar a comparação.
+Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.
 
 Se você já usava uma versão anterior, o Spotify vai pedir permissão de novo (agora inclui enviar a capa).
 

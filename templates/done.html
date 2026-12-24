@@ -4,6 +4,7 @@
 {% from "cover.html" import art, script %}
 {% block title %}Playlist criada{% endblock %}
 {% block main %}
+{% if note %}<p class="notice">{{ note }}</p>{% endif %}
 {% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <div class="head">
   <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
@@ -54,6 +55,6 @@
 </div>
 
 {{ missing(groups.nao_encontrada) }}
-<p><a href="/">Ler outro mix</a></p>
+<p><a href="/">Levar outra lista</a></p>
 {{ script() }}
 {% endblock %}

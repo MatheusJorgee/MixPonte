@@ -1,5 +1,6 @@
-"""MixPonte: página local que leva um mix do YouTube para uma playlist no Spotify."""
+"""MixPonte: página local que leva um mix, uma playlist do YouTube ou uma lista para o Spotify."""
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -16,8 +17,8 @@ from flask import Flask, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 
 import spotify
-from matching import classify, clean
-from youtube import personal, read_mix, video_id
+from matching import Track, classify, clean, read_list
+from youtube import personal, playlist_id, read_mix, read_playlist, video_id
 
 load_dotenv()
 
@@ -33,7 +34,7 @@ CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a pági
 ERRORS = {400: "Pedido inválido ou formulário expirado. Abra http://127.0.0.1:8888 e tente de novo.",
           404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
           413: "Arquivo grande demais. Escolha uma imagem menor."}
-EXPIRED = "Essa revisão não vale mais. Cole o link do mix de novo."
+EXPIRED = "Essa revisão não vale mais. Cole o link ou a lista de novo."
 PICK_ONE = "Marque pelo menos uma música."
 
 app = Flask(__name__)
@@ -41,7 +42,7 @@ app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]  # barra DNS rebinding
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
 # Um único usuário: o estado vive na memória deste processo; só o login (refresh token) vai para o disco.
-# STATE["job"] junta id, músicas, resultados e playlist de um mix: um mix novo troca o objeto inteiro.
+# STATE["job"] junta id, origem, músicas, resultados e playlist: uma leitura nova troca o objeto inteiro.
 STATE = {}
 CREATE_LOCK = threading.Lock()  # preso enquanto uma playlist está sendo criada ou alterada
 TOKEN_LOCK = threading.Lock()  # duas renovações juntas poderiam invalidar o login salvo
@@ -154,6 +155,24 @@ def created(job):
     return "done" in job or "failed" in job  # já criou, ou pode ter criado
 
 
+def request_source():
+    """(tipo, referência, leitor) do que foi colado; o leitor devolve (nome, faixas, id do vídeo, aviso)."""
+    if "lista" in request.form:
+        found = read_list(request.form["lista"])
+        key = hashlib.sha256(repr(found[1]).encode()).hexdigest()
+        return "lista", key, lambda: found
+    link = request.form.get("link", "")
+    if playlist := playlist_id(link):
+        return "playlist", playlist, lambda: read_playlist(playlist)
+    video = video_id(link)
+
+    def mix_reader():
+        tracks = read_mix(video)
+        return f"Mix: {tracks[0].title}", tracks, video, ""
+
+    return "mix", video, mix_reader
+
+
 def reuse(job):
     job.pop("stale", None)
     return redirect("/review")
@@ -166,23 +185,24 @@ def mix():
     if "job" in STATE:  # pediu outro mix: o anterior não é mais oferecido, mesmo se a leitura falhar
         STATE["job"]["stale"] = True
     try:
-        video = video_id(request.form.get("link", ""))
+        kind, ref, read = request_source()
     except ValueError as error:
         return page(notice=str(error))
     before = STATE.get("job")
-    if before and before["video"] == video and created(before):
+    source = (kind, ref)
+    if before and before["source"] == source and created(before):
         return reuse(before)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
-    tracks = read_mix(video)
+    title, tracks, video, note = read()
     if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
         return page(notice=CREATING)
     try:
-        current = STATE.get("job")  # outra aba pode ter gravado ou criado este mix durante a leitura
-        if current and current["video"] == video and (current is not before or created(current)):
+        current = STATE.get("job")  # outra aba pode ter gravado ou criado esta origem durante a leitura
+        if current and current["source"] == source and (current is not before or created(current)):
             return reuse(current)
-        STATE["job"] = {"id": secrets.token_urlsafe(8), "video": video, "tracks": tracks,
-                        "personal": personal(request.form["link"])}
+        STATE["job"] = {"id": secrets.token_urlsafe(8), "source": source, "title": title[:100], "tracks": tracks,
+                        "video": video, "note": note, "personal": kind == "mix" and personal(request.form["link"])}
     finally:
         CREATE_LOCK.release()
     return redirect("/review" if current_token() else authorize_url())
@@ -196,12 +216,23 @@ def callback():
         return back("O acesso ao Spotify não foi autorizado.")
     code = request.args.get("code")
     if not (code and expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
-        return back("Não foi possível confirmar o login. Cole o link e tente de novo.")
+        return back("Não foi possível confirmar o login. Cole o link ou a lista e tente de novo.")
     keep_login(*spotify.get_token(client_id(), REDIRECT_URI, code, verifier))
     return redirect("/review")
 
 
-def find(token, track):
+def find(token, track, invertible=False):
+    """invertible: linha de texto, que pode ter vindo como "Música - Artista"."""
+    result = match(token, track)
+    if invertible and track.artists and result["status"] != "certa":
+        other = match(token, Track(track.artists[0], [track.title], 0))
+        rank = ["nao_encontrada", "conferir", "certa"].index
+        if rank(other["status"]) > rank(result["status"]):
+            return other
+    return result
+
+
+def match(token, track):
     cleaned = clean(track)
     title = cleaned.title or track.title
     found = spotify.search(token, " ".join([title, *cleaned.artists[:1]]))
@@ -234,15 +265,21 @@ def grouped(results):
     return groups
 
 
-def default_name(job):
-    return f"Mix: {job['tracks'][0].title}"[:100]
-
-
 def cover_src(job, jpeg):
     """A foto escolhida (se for mesmo um JPEG) ou a capa do vídeo."""
     if jpeg and jpeg.startswith(b"\xff\xd8\xff"):
         return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
-    return f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg"
+    return thumbnail(job["video"]) if job["video"] else None
+
+
+def thumbnail(video):
+    return f"https://i.ytimg.com/vi/{video}/hqdefault.jpg"
+
+
+def labels(job):
+    """Como a tela chama a origem de cada música."""
+    return {"origin": {"mix": "No mix", "playlist": "Na playlist", "lista": "Na lista"}[job["source"][0]],
+            "note": job["note"]}
 
 
 def show_done(job):
@@ -260,14 +297,14 @@ def show_done(job):
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
                            entered=list(entered.values()), total=len(job["tracks"]),
                            cover=cover_src(job, done.get("cover")),
-                           personal=job["personal"], notice=STATE.pop("notice", None))
+                           personal=job["personal"], notice=STATE.pop("notice", None), **labels(job))
 
 
 @app.get("/review")
 def review():
     job = STATE.get("job")
     if not job:
-        return back("Cole o link de um mix para começar.")
+        return back("Cole um link ou uma lista para começar.")
     if "done" in job:
         return show_done(job)
     if CREATE_LOCK.locked():
@@ -281,7 +318,7 @@ def review():
         try:
             for number, track in enumerate(job["tracks"], 1):
                 job["progress"] = {"current": number, "total": len(job["tracks"]), "title": track.title}
-                results.append(find(token, track))
+                results.append(find(token, track, job["source"][0] == "lista"))
         finally:
             job.pop("progress", None)
         if STATE.get("job") is not job:  # outro mix foi colado durante a busca
@@ -296,8 +333,9 @@ def review():
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
     return render_template("review.html", groups=groups, mix=job["id"], logged=logged(),
                            picked=picked, choices=form or {}, total=len(job["tracks"]),
-                           name=job.get("name") or default_name(job), default_name=default_name(job),
-                           cover=cover_src(job, job.get("cover")), personal=job["personal"], notice=notice)
+                           name=job.get("name") or job["title"], default_name=job["title"],
+                           cover=cover_src(job, job.get("cover")), personal=job["personal"], notice=notice,
+                           **labels(job))
 
 
 @app.get("/progress")
@@ -342,7 +380,7 @@ def create():
     uris = chosen(job["results"], request.form)
     if "done" not in job and not uris:
         return back(PICK_ONE, "/review")
-    return create_once(job, uris, name or default_name(job), jpeg)
+    return create_once(job, uris, name or job["title"], jpeg)
 
 
 def create_once(job, uris, name, jpeg):
@@ -389,10 +427,12 @@ def make_playlist(token, uris, name):
 
 def put_cover(job, jpeg):
     """A foto escolhida ou a capa do vídeo; qualquer falha vira só um aviso, a playlist já existe."""
+    if not (jpeg or job["video"]):
+        return
     try:
         image = jpeg
         if not image:
-            response = requests.get(f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg",
+            response = requests.get(thumbnail(job["video"]),
                                     timeout=10, allow_redirects=False)
             if response.status_code != 200:
                 raise ValueError(f"imagem respondeu {response.status_code}")

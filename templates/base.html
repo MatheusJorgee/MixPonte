@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101014">
-<title>{% block title %}Mix para playlist{% endblock %} · MixPonte</title>
+<title>{% block title %}Músicas para playlist{% endblock %} · MixPonte</title>
 <style>
 :root { --paper:#101014; --card:#17171d; --raise:#26262e; --ink:#f2f2f5; --soft:#a9a9b8; --field:#74748a; --accent:#1ed760; --hover:#4be784; --on-accent:#06210f; --warn:#f4c04e; --warn-bg:#2a2110; --warn-line:#8a7440; --on-warn:#231a00; color-scheme:dark; }
 * { box-sizing:border-box; }
@@ -29,9 +29,10 @@ button.ghost:hover { background:#353540; }
 button.quiet { background:none; color:var(--soft); font-weight:400; text-decoration:underline; padding:.65rem 0; }
 button.quiet:hover { background:none; color:var(--ink); }
 :focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
-input[type=text] { width:100%; min-width:0; font:inherit; color:var(--ink); background:var(--card); padding:.7rem 1rem; border:2px solid var(--field); border-radius:99px; }
-input[type=text]:hover { border-color:var(--soft); }
-input::placeholder { color:var(--soft); }
+input[type=text], textarea { width:100%; min-width:0; font:inherit; color:var(--ink); background:var(--card); padding:.7rem 1rem; border:2px solid var(--field); border-radius:99px; }
+textarea { border-radius:14px; resize:vertical; }
+input[type=text]:hover, textarea:hover { border-color:var(--soft); }
+input::placeholder, textarea::placeholder { color:var(--soft); }
 input[type=file] { max-width:100%; font:inherit; }
 input[type=checkbox], input[type=radio] { width:1.15rem; height:1.15rem; margin:0; flex:none; accent-color:var(--accent); }
 .notice { border:1px solid var(--warn); background:var(--card); border-radius:6px; padding:.75rem 1rem; }
@@ -41,6 +42,14 @@ input[type=checkbox], input[type=radio] { width:1.15rem; height:1.15rem; margin:
 .paste form { display:grid; gap:.75rem; justify-items:center; margin-top:2rem; }
 .paste input[type=text] { font-size:1.15rem; padding:1.1rem 1.5rem; text-align:center; }
 .paste button { padding:.8rem 2rem; }
+.route { display:flex; flex-wrap:wrap; justify-content:center; gap:1rem 3rem; margin-top:2rem; }
+.route h2 { margin:0 0 .5rem; font-size:1rem; }
+.route ul { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; list-style:none; margin:0; padding:0; }
+.route li { border:1px solid var(--field); border-radius:99px; padding:.25rem .9rem; font-size:.9rem; }
+.route li.on { border-color:var(--accent); }
+.route li.soon { border-style:dashed; color:var(--soft); }
+details { margin-top:1.5rem; }
+summary { cursor:pointer; color:var(--accent); padding:.5rem; touch-action:manipulation; }
 progress { appearance:none; width:100%; height:.6rem; border:0; border-radius:99px; overflow:hidden; background:var(--raise); }
 progress::-webkit-progress-bar { background:var(--raise); }
 progress::-webkit-progress-value { background:var(--accent); }

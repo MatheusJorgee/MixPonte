@@ -1,5 +1,5 @@
 {% macro song(track, source=None) -%}
-<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }} · {% if source %}YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% else %}{{ track.seconds | mss }}{% endif %}</span></span>
+<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}{% if source and source.seconds %} · YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% elif track.seconds %} · {{ track.seconds | mss }}{% endif %}</span></span>
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
@@ -12,7 +12,7 @@
     <li class="check">
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}>
         {{ thumb(number, r.candidates[0].image) }}
-        <span>{{ song(r.candidates[0], r.source) }}<span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="meta">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
     </li>
   {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
@@ -23,7 +23,7 @@
   {% for number, r in items %}
     {% set choice = choices.get("escolha" ~ number, "") %}
     <fieldset>
-      <legend>{{ r.source.title }}<span class="meta">No mix: {{ r.source.artists | join(", ") }} · {{ r.source.seconds | mss }}</span></legend>
+      <legend>{{ r.source.title }}<span class="meta">{{ origin }}: {{ r.source.artists | join(", ") or "sem artista" }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
       <div class="chips">
       {% for c in r.candidates %}
       <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if choice == loop.index0 | string %} checked{% endif %}>{{ song(c, r.source) }}</label>

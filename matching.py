@@ -1,4 +1,4 @@
-"""Comparação de músicas entre o mix do YouTube e o Spotify (sem rede)."""
+"""Lista de texto e comparação de músicas com o Spotify (sem rede)."""
 import re
 import unicodedata
 from dataclasses import dataclass, replace
@@ -14,6 +14,7 @@ class Track:
     image: str = ""  # capa do álbum, quando vem do Spotify
 
 
+LIMIT = 100  # faixas por playlist
 VERSIONS = [r"ao vivo|live", r"acustico|acoustic", "remix", "instrumental", "sanfona", "versao", "cover", "playback"]
 STRICT = {"remix", "instrumental", "sanfona", "versao", "playback"}  # mudam a música
 VERSION_WORDS = rf"\b(?:{'|'.join(VERSIONS)})\b"
@@ -22,6 +23,24 @@ DISC_BLOCK = r"(?i)[(\[](?:[^()\[\]]*\b(?:dvd|cd|repert[óo]rio)\b[^()\[\]]*|[^(
 CREDIT = r"(?i)(?:\bfeat\b|(?<!\d )\bft\b|\bpart\.(?!\s*(?:\d|[ivx]+\b))).*?(?=[()\[\]]| - |$)"
 DISC_SEGMENT = r"(?i)(?:repert[óo]rio|dvd|cd)\b"
 NOISE = r"(?i)\b(?:(?:clipe|v[íi]deo) oficial|official (?:music )?video|lyric video|lyrics|lan[çc]amento oficial)\b"
+
+
+def read_list(text):
+    """Uma música por linha, "Artista - Música": (nome, faixas, sem capa, aviso de corte)."""
+    tracks = []
+    for line in text.splitlines():
+        # numeração: "1." e "1)" sempre; "1 -" só se sobrar outro separador ("311 - Down" é banda)
+        line = re.sub(r"^\s*(?:\d{1,3}\s*[.)]|0\d(?=\s)|\d{1,3}\s+[-–—](?=.*\s[-–—]\s))\s*(?:[-–—]\s+)?", "",
+                      line[:200]).strip()
+        if not line:
+            continue
+        parts = re.split(r"\s+[-–—]\s+", line, maxsplit=1)
+        tracks.append(Track(parts[-1], parts[:-1], 0))
+    if not tracks:
+        raise ValueError("Cole pelo menos uma música, uma por linha.")
+    left = len(tracks) - LIMIT
+    note = f"A lista tem {len(tracks)} músicas; usei as {LIMIT} primeiras ({left} ficaram de fora)." if left > 0 else ""
+    return "Minha lista", tracks[:LIMIT], None, note
 
 
 def normalize(text):
@@ -89,7 +108,7 @@ def classify(source, candidates):
         pairs = [(artist_key(a), artist_key(b)) for a in src.artists for b in cand.artists]
         artist = max((ratio(a, b) for a, b in pairs), default=0)
         same_artist = any(a and a == b for a, b in pairs)  # parecido não basta: "João Gomes" x "João Torres"
-        diff = abs(source.seconds - candidate.seconds)
+        diff = abs(source.seconds - candidate.seconds) if source.seconds else 0  # lista de texto não tem duração
         words = a_key.replace(" ", "")  # mesmas palavras e números; espaçamento não conta
         wanted, found = versions(source.title), versions(candidate.title)
         # "ao vivo"/"acústico" e a duração variam entre o vídeo e o Spotify: só escolhem a melhor versão

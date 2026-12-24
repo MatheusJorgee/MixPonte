@@ -1,6 +1,6 @@
 import pytest
 
-from matching import Track as T, clean, classify
+from matching import Track as T, clean, classify, read_list
 
 def status(src, cand): return classify(src, [cand])[0]
 
@@ -126,3 +126,37 @@ def test_cover_so_no_candidato_nao_e_certa():
     ("Victor & Leo - Vida Boa (Revivem a História - Ao Vivo em Uberlândia)", ["Victor & Leo"])])
 def test_legendas_saem_do_titulo(title, artists):
     assert status(T(title, artists, 200), T("Vida Boa", artists, 200)) == "certa"
+
+
+@pytest.mark.parametrize("line,artist,title", [
+    ("Falamansa - Xote da Alegria", ["Falamansa"], "Xote da Alegria"),
+    ("  3. Falamansa – Xote - Ao Vivo ", ["Falamansa"], "Xote - Ao Vivo"),
+    ("12) Falamansa — Xote", ["Falamansa"], "Xote"),
+    ("01 - Falamansa - Xote", ["Falamansa"], "Xote"),
+    ("02 Falamansa - Xote", ["Falamansa"], "Xote"),
+    ("311 - Down", ["311"], "Down"),
+    ("50 Cent - In da Club", ["50 Cent"], "In da Club"),
+    ("Anti-Herói", [], "Anti-Herói")])
+def test_linha_da_lista(line, artist, title):
+    assert read_list(f"\n{line}\n\n") == ("Minha lista", [T(title, artist, 0)], None, "")
+
+
+def test_lista_cortada_avisa():
+    _, tracks, _, note = read_list("\n".join(f"A - M{n}" for n in range(103)))
+    assert len(tracks) == 100 and "3 ficaram de fora" in note
+
+
+def test_lista_vazia():
+    with pytest.raises(ValueError, match="pelo menos uma música"):
+        read_list(" \n\n")
+
+
+def test_sem_duracao_mantem_a_ordem_do_spotify():
+    first = T("Xote", ["Falamansa"], 240, "uri:1")
+    second = T("Xote", ["Falamansa"], 100, "uri:2")
+    status, found = classify(T("Xote", ["Falamansa"], 0), [first, second])
+    assert status == "certa" and found == [first, second]
+
+
+def test_sem_artista_vai_para_conferir():
+    assert classify(T("Xote", [], 0), [T("Xote", ["Falamansa"], 100)])[0] == "conferir"
