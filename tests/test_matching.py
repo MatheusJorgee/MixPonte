@@ -20,14 +20,14 @@ def test_upload_de_canal():
     assert (c.title, c.artists) == ("Flor de Tangerina", ["João Gomes"])
 
 def test_duracao_diferente():
-    assert status(T("Meu Bem", ["João Gomes"], 115), T("Meu Bem", ["João Gomes"], 132)) == "conferir"
+    assert status(T("Meu Bem", ["João Gomes"], 115), T("Meu Bem", ["João Gomes"], 132)) == "certa"
 
 def test_versao_so_de_um_lado():
-    assert status(T("Sinônimos", ["Guilherme Ferri"], 167), T("Sinônimos - Ao Vivo", ["Guilherme Ferri"], 167)) == "conferir"
+    assert status(T("Sinônimos", ["Guilherme Ferri"], 167), T("Sinônimos - Ao Vivo", ["Guilherme Ferri"], 167)) == "certa"
 
 def test_acustico_sumiu():
     src = T("Naquela Mesa (Acoustic) (feat. Luysa Sapucahy)", ["Leandro Sapucahy"], 161)
-    assert status(src, T("Naquela Mesa", ["Leandro Sapucahy"], 101)) == "conferir"
+    assert status(src, T("Naquela Mesa", ["Leandro Sapucahy"], 101)) == "certa"
 
 def test_limpeza():
     assert clean(T("Devolva-me (Clipe Oficial) [DVD Ao Vivo em Recife]", ["X"], 1)).title.startswith("Devolva-me")
@@ -42,7 +42,7 @@ def test_nao_encontrada():
 
 def pair(a, b): return status(T(a, ["X"], 100), T(b, ["X"], 100))
 
-@pytest.mark.parametrize("title", ["Meu Bem [DVD Ao Vivo em Recife]", "Meu Bem (Ao Vivo no DVD)", "Meu Bem (CD Acústico)"])
+@pytest.mark.parametrize("title", ["Meu Bem [DVD Remix em Recife]", "Meu Bem (Remix no DVD)", "Meu Bem (CD Instrumental)"])
 def test_versao_dentro_de_bloco_de_disco_conta(title):
     assert pair(title, "Meu Bem") == "conferir"
 
@@ -94,7 +94,7 @@ def test_basta_um_artista_igual():
 def test_artista_certo_vem_antes_do_errado():
     src = T("Sinônimos", ["Guilherme Ferri"], 167)
     wrong = T("Sinônimos", ["Guilherme Arantes"], 167, "errado")
-    right = T("Sinônimos - Ao Vivo", ["Guilherme Ferri"], 200, "certo")
+    right = T("Sinônimos - Remix", ["Guilherme Ferri"], 200, "certo")
     result, alts = classify(src, [wrong, right])
     assert (result, alts[0].uri) == ("conferir", "certo")
 
@@ -109,5 +109,20 @@ def test_segmentos_de_disco(segment):
     assert clean(T(f"Meu Bem - {segment}", ["X"], 1)).title == "Meu Bem"
 
 def test_versao_em_segmento_removido_conta():
-    assert pair("Meu Bem - DVD Ao Vivo", "Meu Bem") == "conferir"
-    assert pair("Meu Bem - DVD Ao Vivo", "Meu Bem - Ao Vivo") == "certa"
+    assert pair("Meu Bem - DVD Remix", "Meu Bem") == "conferir"
+    assert pair("Meu Bem - DVD Remix", "Meu Bem - Remix") == "certa"
+
+def test_escolhe_a_mesma_versao_e_a_duracao_mais_proxima():
+    src = T("Fada", ["X"], 229)
+    found = [T("Fada", ["X"], 100, "curta"), T("Fada - Ao Vivo", ["X"], 229, "viva"), T("Fada", ["X"], 220, "perto")]
+    assert classify(src, found)[1][0].uri == "perto"
+
+def test_cover_so_no_candidato_nao_e_certa():
+    assert pair("Meu Bem [Cover]", "Meu Bem") == "certa"
+    assert pair("Meu Bem", "Meu Bem (Cover)") == "conferir"
+
+@pytest.mark.parametrize("title, artists", [("Victor & Leo - Vida Boa (Villa Country)", ["Victor & Leo"]),
+    ("Hugo e Guilherme - Vida Boa - DVD No Pelo", ["Hugo & Guilherme"]),
+    ("Victor & Leo - Vida Boa (Revivem a História - Ao Vivo em Uberlândia)", ["Victor & Leo"])])
+def test_legendas_saem_do_titulo(title, artists):
+    assert status(T(title, artists, 200), T("Vida Boa", artists, 200)) == "certa"

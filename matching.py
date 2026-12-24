@@ -14,8 +14,9 @@ class Track:
 
 
 VERSIONS = [r"ao vivo|live", r"acustico|acoustic", "remix", "instrumental", "sanfona", "versao", "cover", "playback"]
+STRICT = {"remix", "instrumental", "sanfona", "versao", "playback"}  # mudam a música
 VERSION_WORDS = rf"\b(?:{'|'.join(VERSIONS)})\b"
-DISC_BLOCK = r"(?i)[(\[][^()\[\]]*\b(?:dvd|cd|repert[óo]rio)\b[^()\[\]]*[)\]]"
+DISC_BLOCK = r"(?i)[(\[](?:[^()\[\]]*\b(?:dvd|cd|repert[óo]rio)\b[^()\[\]]*|[^()\[\]\d]*)[)\]]"
 # "ft" e "part" também são palavras comuns: "6 ft" e "Part 2" não são créditos.
 CREDIT = r"(?i)(?:\bfeat\b|(?<!\d )\bft\b|\bpart\.(?!\s*(?:\d|[ivx]+\b))).*?(?=[()\[\]]| - |$)"
 DISC_SEGMENT = r"(?i)(?:repert[óo]rio|dvd|cd)\b"
@@ -40,15 +41,16 @@ def name(title):
 
 def clean(track):
     title = re.sub(NOISE, " ", re.sub(DISC_BLOCK, " ", track.title))
+    title = re.sub(r"(?i)^\s*pot[- ]?pourri\s*:", " ", title)
     title = " ".join(re.sub(r"\(\s*\)|\[\s*\]", " ", title).split())
     if " - " in title:  # as palavras de versão ainda contam: classify as lê do título original
         title = " - ".join(p for p in title.split(" - ") if not re.match(DISC_SEGMENT, p))
     artists = track.artists
     for artist in artists:
-        words = re.findall(r"[^\W\d_]+", artist)
+        words = [w for w in re.findall(r"[^\W\d_]+", artist) if w.lower() != "e"]
         if not words or " - " not in title:
             continue
-        signature = r"(?<!\w)" + r"[\W_]+".join(words) + r"(?!\w)"
+        signature = r"(?<!\w)" + r"(?:[\W_]|\be\b)+".join(words) + r"(?!\w)"
         if not re.search(signature, title, re.I):
             continue
         parts = [" ".join(p.split()) for p in re.sub(signature, " ", title, flags=re.I).split(" - ")]
@@ -88,10 +90,12 @@ def classify(source, candidates):
         same_artist = any(a and a == b for a, b in pairs)  # parecido não basta: "João Gomes" x "João Torres"
         diff = abs(source.seconds - candidate.seconds)
         words = a_key.replace(" ", "")  # mesmas palavras e números; espaçamento não conta
-        sure = (words != "" and words == b_key.replace(" ", "") and same_artist and diff <= 10
-                and versions(source.title) == versions(candidate.title))
+        wanted, found = versions(source.title), versions(candidate.title)
+        # "ao vivo"/"acústico" e a duração variam entre o vídeo e o Spotify: só escolhem a melhor versão
+        other = (wanted ^ found) & STRICT or "cover" in found - wanted
+        sure = words != "" and words == b_key.replace(" ", "") and same_artist and not other
         score = 0.55 * title + 0.35 * artist + 0.10 * (1 - min(diff, 60) / 60)
-        scored.append(((sure, same_artist, score), candidate))
+        scored.append(((sure, same_artist, sure and wanted == found, -diff if sure else score), candidate))
     if not scored:
         return "nao_encontrada", []
     scored.sort(key=lambda s: s[0], reverse=True)

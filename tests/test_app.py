@@ -22,7 +22,7 @@ JPEG = b"\xff\xd8\xffcapa"
 MIX = [Track("Timidez", ["Cavalo de Pau"], 190), Track("Naquela Mesa", ["Nelson"], 200),
        Track("Sumida", ["Ninguem"], 100), Track("Xote <b>", ["Falamansa"], 180)]
 FOUND = {"Timidez": [Track("Timidez", ["Cavalo de Pau"], 192, "uri:timidez")],
-         "Naquela Mesa": [Track("Naquela Mesa", ["Nelson"], 260, "uri:mesa")],
+         "Naquela Mesa": [Track("Naquela Mesa - Remix", ["Nelson"], 260, "uri:mesa")],
          "Xote <b>": [Track("Xote <b>", ["Falamansa"], 181, "uri:xote")]}
 
 
@@ -135,7 +135,7 @@ def doubtful(monkeypatch):
     """Nenhuma "certa": nada é criado sozinho e a revisão é manual."""
     for title, found in list(FOUND.items()):
         track = found[0]
-        monkeypatch.setitem(FOUND, title, [Track(track.title, track.artists, 900, track.uri)])
+        monkeypatch.setitem(FOUND, title, [Track(track.title + " - Remix", track.artists, 900, track.uri)])
 
 
 def review(client):
@@ -608,7 +608,7 @@ def test_paginas_de_erro_em_portugues(client, request_, status):
 
 
 def test_conferir_tambem_busca_so_pelo_titulo(client, fake, monkeypatch):
-    live = Track("Timidez - Ao Vivo", ["Cavalo de Pau"], 190, "uri:live")
+    live = Track("Timidez - Remix", ["Cavalo de Pau"], 190, "uri:live")
     exact = Track("Timidez", ["Cavalo de Pau"], 190, "uri:exata")
     queries = []
 
