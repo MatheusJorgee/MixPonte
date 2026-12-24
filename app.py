@@ -1,8 +1,14 @@
 """MixPonte: página local que leva um mix do YouTube para uma playlist no Spotify."""
+import json
 import os
 import secrets
 import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
 
+import requests
 from dotenv import load_dotenv
 from flask import Flask, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
@@ -13,21 +19,30 @@ from youtube import read_mix, video_id
 
 load_dotenv()
 
+APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
+TOKEN_FILE = APP_DIR / ".token.json"
+LOG_FILE = APP_DIR / ".resultados.jsonl"
+TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
 NO_CLIENT_ID = "Falta o SPOTIFY_CLIENT_ID no arquivo .env. Veja o README e reinicie o programa."
 CHECK = "Confira no Spotify se a playlist foi criada antes de tentar de novo."
 UNEXPECTED = f"Algo não saiu como esperado. {CHECK}"
 CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a página."
 ERRORS = {400: "Pedido inválido ou formulário expirado. Abra http://127.0.0.1:8888 e tente de novo.",
-          404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito."}
+          404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
+          413: "Arquivo grande demais. Escolha uma imagem menor."}
+EXPIRED = "Essa revisão não vale mais. Cole o link do mix de novo."
+PICK_ONE = "Marque pelo menos uma música."
 
 app = Flask(__name__)
 app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]  # barra DNS rebinding
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
-# Um único usuário: o estado (inclusive o token) vive só na memória deste processo.
+# Um único usuário: o estado vive na memória deste processo; só o login (refresh token) vai para o disco.
 # STATE["job"] junta id, músicas, resultados e playlist de um mix: um mix novo troca o objeto inteiro.
 STATE = {}
-CREATE_LOCK = threading.Lock()  # preso enquanto uma playlist está sendo criada
+CREATE_LOCK = threading.Lock()  # preso enquanto uma playlist está sendo criada ou alterada
+TOKEN_LOCK = threading.Lock()  # duas renovações juntas poderiam invalidar o login salvo
 CSRF = secrets.token_urlsafe(32)
 
 
@@ -61,7 +76,8 @@ def page(**context):
     notice = STATE.pop("notice", None) or (None if client_id() else NO_CLIENT_ID)
     context.setdefault("notice", notice)
     job = STATE.get("job")
-    return render_template("index.html", retry=bool(job) and not {"done", "stale"} & job.keys(), **context)
+    return render_template("index.html", retry=bool(job) and not {"done", "stale"} & job.keys(),
+                           logged=logged(), **context)
 
 
 def back(notice, url="/"):
@@ -71,7 +87,45 @@ def back(notice, url="/"):
 
 def authorize_url():
     url, STATE["oauth_state"], STATE["verifier"] = spotify.auth_url(client_id(), REDIRECT_URI)
-    return url
+    return url + ("&show_dialog=true" if STATE.get("switch") else "")  # depois de sair: deixar trocar de conta
+
+
+def logged():
+    return "token" in STATE or spotify.load_refresh(TOKEN_FILE) is not None
+
+
+def keep_login(access, refresh_token):
+    STATE.update(token=access, expires=time.time() + TOKEN_SECONDS)
+    STATE.pop("switch", None)
+    try:
+        spotify.save_refresh(refresh_token, TOKEN_FILE)
+    except OSError:
+        app.logger.warning("Não foi possível gravar o arquivo de login")
+        STATE["notice"] = "Não foi possível salvar o login neste computador: será preciso entrar de novo depois."
+
+
+def current_token():
+    """Token de acesso válido, renovado pelo login salvo se preciso; None = precisa entrar."""
+    with TOKEN_LOCK:
+        if "token" in STATE and time.time() < STATE["expires"]:
+            return STATE["token"]
+        STATE.pop("token", None)
+        saved = spotify.load_refresh(TOKEN_FILE)
+        if not (saved and client_id()):
+            return None
+        try:
+            access, refresh_token = spotify.refresh(client_id(), saved)
+        except spotify.SpotifyError as error:
+            if error.status not in (400, 401):  # falta de rede não apaga o login
+                raise
+            spotify.forget_refresh(TOKEN_FILE)
+            return None
+        keep_login(access, refresh_token)
+        return access
+
+
+def ask_login():
+    return page(notice="Entre no Spotify para continuar.", login_url=authorize_url())
 
 
 @app.errorhandler(Exception)
@@ -106,16 +160,20 @@ def mix():
         video = video_id(request.form.get("link", ""))
     except ValueError as error:
         return page(notice=str(error))
+    old = STATE.get("job")
+    if old and old["video"] == video and ("done" in old or "failed" in old):
+        old.pop("stale", None)  # já criou (ou pode ter criado): não repetir sozinho
+        return redirect("/review")
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
     tracks = read_mix(video)
     if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
         return page(notice=CREATING)
     try:
-        STATE["job"] = {"id": secrets.token_urlsafe(8), "tracks": tracks}
+        STATE["job"] = {"id": secrets.token_urlsafe(8), "video": video, "tracks": tracks}
     finally:
         CREATE_LOCK.release()
-    return redirect("/review" if "token" in STATE else authorize_url())
+    return redirect("/review" if current_token() else authorize_url())
 
 
 @app.get("/callback")
@@ -127,7 +185,7 @@ def callback():
     code = request.args.get("code")
     if not (code and expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
         return back("Não foi possível confirmar o login. Cole o link e tente de novo.")
-    STATE["token"], _ = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
+    keep_login(*spotify.get_token(client_id(), REDIRECT_URI, code, verifier))
     return redirect("/review")
 
 
@@ -142,79 +200,127 @@ def find(token, track):
     return {"source": track, "status": status, "candidates": candidates}
 
 
+def log_results(results):
+    def data(track):
+        return {"titulo": track.title, "artistas": track.artists, "duracao": track.seconds}
+
+    now = datetime.now().isoformat(timespec="seconds")
+    lines = [json.dumps({"data": now, "origem": data(r["source"]), "status": r["status"],
+                         "candidatos": [data(c) for c in r["candidates"]]}, ensure_ascii=False) + "\n"
+             for r in results]
+    try:
+        with LOG_FILE.open("a", encoding="utf-8") as file:
+            file.writelines(lines)
+    except OSError:
+        app.logger.warning("Não foi possível gravar o registro de resultados")
+
+
+def grouped(results):
+    groups = {"certa": [], "conferir": [], "nao_encontrada": []}
+    for number, result in enumerate(results):
+        groups[result["status"]].append((number, result))
+    return groups
+
+
+def show_done(job):
+    done = job["done"]
+    groups = grouped(job["results"])
+    for status in ["certa", "conferir"]:  # só o que ainda não entrou
+        groups[status] = [(number, r) for number, r in groups[status]
+                          if not done["added"] & {c.uri for c in (r["candidates"][:1] if status == "certa"
+                                                                  else r["candidates"])}]
+    return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
+                           notice=STATE.pop("notice", None))
+
+
 @app.get("/review")
 def review():
     job = STATE.get("job")
     if not job:
         return back("Cole o link de um mix para começar.")
     if "done" in job:
-        return render_template("done.html", **job["done"])
+        return show_done(job)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
-    if "token" not in STATE:
-        return page(notice="Entre no Spotify para continuar.", login_url=authorize_url())
+    token = current_token()
+    if not token:
+        return ask_login()
     if "results" not in job:
         # shortcut: busca em série dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        results = [find(STATE["token"], track) for track in job["tracks"]]
-        if STATE["job"] is not job:  # outro mix foi colado durante a busca
+        results = [find(token, track) for track in job["tracks"]]
+        if STATE.get("job") is not job:  # outro mix foi colado durante a busca
             return redirect("/review")
-        job.setdefault("results", results)  # a primeira busca vale: os índices da tela apontam para ela
-    groups = {"certa": [], "conferir": [], "nao_encontrada": []}
-    for number, result in enumerate(job["results"]):
-        groups[result["status"]].append((number, result))
-    return render_template("review.html", groups=groups, mix=job["id"], notice=STATE.pop("notice", None))
+        # a primeira busca vale: os índices da tela apontam para ela
+        if job.setdefault("results", results) is results:
+            log_results(results)
+    certain = [r["candidates"][0].uri for r in job["results"] if r["status"] == "certa"]
+    if certain and not {"failed", "stale"} & job.keys():
+        return create_once(job, certain)
+    notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
+    return render_template("review.html", groups=grouped(job["results"]), mix=job["id"], logged=logged(),
+                           notice=notice)
 
 
 def chosen(results, form):
-    """URIs aprovadas, na ordem do mix, e os títulos que ficaram de fora."""
+    """URIs aprovadas, na ordem do mix."""
     certain = set(form.getlist("certa"))
-    uris, left_out = [], []
+    uris = []
     for number, result in enumerate(results):
         candidates = result["candidates"]
-        pick = None
         if result["status"] == "certa" and str(number) in certain:
-            pick = candidates[0]
+            uris.append(candidates[0].uri)
         elif result["status"] == "conferir":
             options = {str(i): candidate for i, candidate in enumerate(candidates)}
-            pick = options.get(form.get(f"escolha{number}"))
-        if pick:
-            uris.append(pick.uri)
-        else:
-            left_out.append(result["source"])
-    return uris, left_out
+            if pick := options.get(form.get(f"escolha{number}")):
+                uris.append(pick.uri)
+    return uris
+
+
+def current_job():
+    """O mix a que o formulário se refere, ou None se não vale mais."""
+    job = STATE.get("job")
+    return job if job and "results" in job and request.form.get("mix") == job["id"] else None
 
 
 @app.post("/create")
 def create():
-    job = STATE.get("job")
-    if not job or "results" not in job or request.form.get("mix") != job["id"]:
-        return back("Essa revisão não vale mais. Cole o link do mix de novo.")
+    job = current_job()
+    if not job:
+        return back(EXPIRED)
+    uris = chosen(job["results"], request.form)
+    if "done" not in job and not uris:
+        return back(PICK_ONE, "/review")
+    return create_once(job, uris)
+
+
+def create_once(job, uris):
     failures = job.get("failures", 0)
     with CREATE_LOCK:  # um segundo clique espera aqui e recebe o mesmo desfecho
         if "done" in job:
-            return render_template("done.html", **job["done"])
+            return show_done(job)
         if job.get("failures", 0) != failures:  # o primeiro clique falhou: não tentar sozinho
             raise job["error"]
-        if STATE["job"] is not job:
-            return back("Essa revisão não vale mais. Cole o link do mix de novo.")
-        if "token" not in STATE:
+        if STATE.get("job") is not job:
+            return back(EXPIRED)
+        token = current_token()
+        if not token:
             return redirect("/review")
-        uris, left_out = chosen(job["results"], request.form)
-        if not uris:
-            return back("Marque pelo menos uma música.", "/review")
         try:
-            job["done"] = make_playlist(job, uris, left_out)
+            job["done"] = make_playlist(token, job, uris)
         except Exception as error:
-            job["error"], job["failures"] = error, failures + 1
+            if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado
+                job.update(error=error, failures=failures + 1, failed=True)
             raise
-    return render_template("done.html", **job["done"])
+        set_default_cover(job)
+    return show_done(job)
 
 
-def make_playlist(job, uris, left_out):
+def make_playlist(token, job, uris):
     name = f"Mix: {job['tracks'][0].title}"[:100]
+    uris = list(dict.fromkeys(uris))
     error = None
     try:
-        url, added = spotify.create_playlist(STATE["token"], name, uris)
+        url, added = spotify.create_playlist(token, name, uris)
     except spotify.PartialError as partial:
         url, added, error = partial.url, partial.added, str(partial)
         if partial.status == 401:
@@ -226,7 +332,105 @@ def make_playlist(job, uris, left_out):
     except Exception as failure:
         app.logger.exception("Falha inesperada ao criar")
         raise RuntimeError(UNEXPECTED) from failure
-    return {"url": url, "added": added, "total": len(uris), "left_out": left_out, "error": error}
+    return {"url": url, "id": urlsplit(url).path.rsplit("/", 1)[-1], "name": name,
+            "chosen": set(uris), "added": set(uris[:added]), "error": error}
+
+
+def set_default_cover(job):
+    """Capa do vídeo do mix; qualquer falha vira só um aviso, a playlist já existe."""
+    if "token" not in STATE:
+        return
+    try:
+        response = requests.get(f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg",
+                                timeout=10, allow_redirects=False)
+        if response.status_code != 200:
+            raise ValueError(f"imagem respondeu {response.status_code}")
+        spotify.set_cover(STATE["token"], job["done"]["id"], response.content)
+    except Exception:
+        app.logger.warning("Falha ao colocar a capa", exc_info=True)
+        STATE["notice"] = "Não foi possível colocar a capa. Você pode enviar uma foto abaixo."
+
+
+@app.post("/add")
+def add():
+    job = current_job()
+    if not job or "done" not in job:
+        return back(EXPIRED)
+    failures = job.get("add_failures", 0)
+    with CREATE_LOCK:
+        done = job["done"]
+        if job.get("add_failures", 0) != failures:  # o primeiro clique falhou: não repetir sozinho
+            return redirect("/review")
+        picked = chosen(job["results"], request.form)
+        if not picked:
+            return back(PICK_ONE, "/review")
+        uris = [uri for uri in dict.fromkeys(picked) if uri not in done["added"]]
+        if not uris:  # reenvio: já entraram
+            return redirect("/review")
+        token = current_token()
+        if not token:
+            return ask_login()
+        done["chosen"].update(uris)
+        try:
+            spotify.add_items(token, done["id"], uris)
+            done["added"].update(uris)
+            done["error"] = None
+        except spotify.PartialError as partial:
+            done["added"].update(uris[:partial.added])
+            done["error"] = str(partial)
+            job["add_failures"] = failures + 1
+            if partial.status == 401:
+                STATE.pop("token", None)
+    return redirect("/review")
+
+
+def edit_playlist(change, success):
+    """Nome e capa: mesma conferência de mix, login e erro."""
+    job = current_job()
+    if not job or "done" not in job:
+        return back(EXPIRED)
+    token = current_token()
+    if not token:
+        return ask_login()
+    try:
+        change(token, job["done"])
+    except spotify.SpotifyError as error:
+        if error.status == 401:
+            raise
+        return back(str(error), "/review")
+    return back(success, "/review")
+
+
+@app.post("/rename")
+def rename():
+    def change(token, done):
+        name = request.form.get("name", "").strip()[:100]
+        spotify.rename_playlist(token, done["id"], name)
+        done["name"] = name
+
+    return edit_playlist(change, "Nome atualizado.")
+
+
+@app.post("/cover")
+def cover():
+    def change(token, done):
+        upload = request.files.get("cover")
+        spotify.set_cover(token, done["id"], upload.read() if upload else b"")
+
+    return edit_playlist(change, "Capa enviada.")
+
+
+@app.post("/logout")
+def logout():
+    if CREATE_LOCK.locked():
+        return page(notice=CREATING)
+    try:
+        spotify.forget_refresh(TOKEN_FILE)
+    except OSError:
+        return page(notice="Não foi possível apagar o login salvo (.token.json). Apague o arquivo à mão.")
+    STATE.clear()
+    STATE["switch"] = True
+    return back("Você saiu do Spotify neste computador.")
 
 
 if __name__ == "__main__":

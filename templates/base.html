@@ -26,11 +26,17 @@ button, .button { display:inline-block; font:inherit; font-weight:600; backgroun
 button:hover, .button:hover { background:#28199a; }
 :focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
 .notice { border-left:4px solid var(--warn); background:var(--card); padding:.75rem; }
+header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem; }
+header form { margin:0; }
+button.quiet, button.quiet:hover { background:none; color:var(--accent); text-decoration:underline; padding:.75rem 0; }
+input[type=file] { display:block; max-width:100%; font:inherit; padding:.5rem 0; margin:0 0 .75rem; }
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Pular para o conteúdo</a>
-<header><a class="brand" href="/" translate="no">MixPonte</a></header>
+<header><a class="brand" href="/" translate="no">MixPonte</a>
+{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sair ou trocar de conta</button></form>{% endif %}
+</header>
 <main id="main">
 {% if notice %}<p class="notice" role="alert">{{ notice }}</p>{% endif %}
 {% block main %}{% endblock %}

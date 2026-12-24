@@ -1,0 +1,37 @@
+{% macro song(track, source=None) -%}
+<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }} · {% if source %}YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% else %}{{ track.seconds | mss }}{% endif %}</span></span>
+{%- endmacro %}
+
+{% macro certain(items, checked) %}
+  <ul>
+  {% for number, r in items %}
+    <li>
+      <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if checked %} checked{% endif %}>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
+    </li>
+  {% else %}<li>Nenhuma música neste grupo.</li>
+  {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% macro doubtful(items) %}
+  {% for number, r in items %}
+    <fieldset>
+      <legend>{{ r.source.title }}<span class="meta">No mix: {{ r.source.artists | join(", ") }} · {{ r.source.seconds | mss }}</span></legend>
+      {% for c in r.candidates %}
+      <label class="pick"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}">{{ song(c, r.source) }}</label>
+      {% endfor %}
+      <label class="pick"><input type="radio" name="escolha{{ number }}" value="" checked><span>Nenhuma</span></label>
+    </fieldset>
+  {% else %}<p>Nenhuma música neste grupo.</p>
+  {% endfor %}
+{% endmacro %}
+
+{% macro missing(items) %}
+  <h2>Não encontradas ({{ items | length }})</h2>
+  <ul>
+  {% for number, r in items %}<li>{{ song(r.source) }}</li>
+  {% else %}<li>Nenhuma música neste grupo.</li>
+  {% endfor %}
+  </ul>
+{% endmacro %}

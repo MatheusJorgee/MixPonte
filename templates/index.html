@@ -1,14 +1,30 @@
 {% extends "base.html" %}
 {% block main %}
 <h1>Leve um Mix do YouTube para o Spotify</h1>
-<p>Nada entra na playlist sem você poder conferir antes.</p>
+<p>Cole o link: as músicas certas entram sozinhas numa playlist privada. As duvidosas, você escolhe depois.</p>
 {% if login_url %}<p><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
 {% if retry %}<p><a href="/review">Tentar de novo com o mix já lido</a></p>{% endif %}
-<form method="post" action="/mix">
+<form method="post" action="/mix" id="paste">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label for="link">Link do mix</label>
   <input type="text" inputmode="url" id="link" name="link" required autocomplete="off" spellcheck="false" placeholder="youtube.com/playlist?list=RD…">
-  <button>Ler o mix</button>
+  <button>Criar playlist</button>
 </form>
+<p role="status" id="wait"></p>
 <p class="meta">A busca das músicas pode levar um minuto. Aguarde a página carregar.</p>
+<script>
+(() => {
+  const form = document.getElementById("paste"), wait = document.getElementById("wait");
+  let sent = false;
+  form.link.addEventListener("paste", () => setTimeout(() => {
+    if (/list=RD/.test(form.link.value)) form.requestSubmit();
+  }));
+  form.addEventListener("submit", event => {
+    if (sent) return event.preventDefault();
+    sent = true;
+    wait.textContent = "Procurando as músicas, pode levar um minuto…";
+  });
+  addEventListener("pageshow", () => { sent = false; wait.textContent = ""; });
+})();
+</script>
 {% endblock %}

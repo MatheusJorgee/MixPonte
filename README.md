@@ -1,6 +1,6 @@
 # MixPonte (nome provisório)
 
-Página local que lê um mix do YouTube e cria uma playlist privada no Spotify, depois de você conferir as músicas.
+Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. As músicas certas entram sozinhas; as duvidosas você confere depois.
 
 ## Preparar
 
@@ -17,9 +17,19 @@ Página local que lê um mix do YouTube e cria uma playlist privada no Spotify, 
 
     .venv\Scripts\python app.py
 
-Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e cole o link do mix.
+Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
 
-O token do Spotify fica só na memória: ao fechar o programa, é preciso entrar de novo.
+Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e cole o link do mix. Colar já envia. Na página do resultado você troca o nome, envia uma foto e acrescenta as músicas duvidosas.
+
+Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
+
+Cada busca é anotada em `.resultados.jsonl` (músicas do mix e candidatos, sem tokens), para ajustar a comparação.
+
+Se você já usava uma versão anterior, o Spotify vai pedir permissão de novo (agora inclui enviar a capa).
+
+## Atalho na área de trabalho
+
+No Explorador de Arquivos, clique com o botão direito em `MixPonte.bat`, escolha **Mostrar mais opções** > **Enviar para** > **Área de trabalho (criar atalho)**. Para parar o programa, feche a janela preta.
 
 ## Testes
 
