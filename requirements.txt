@@ -1,0 +1,5 @@
+flask
+requests
+ytmusicapi
+python-dotenv
+pytest
