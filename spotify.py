@@ -12,6 +12,7 @@ from matching import Track
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
 SCOPE = "playlist-modify-private"
+MAX_WAIT = 30  # segundos de Retry-After que vale a pena esperar
 
 
 class SpotifyError(Exception):
@@ -47,7 +48,10 @@ def _call(method, url, **kw):
                 raise SpotifyError("A cota do app no Spotify acabou.", status)
             if attempt < 3:
                 wait = response.headers.get("Retry-After", "")
-                time.sleep(int(wait) if wait.isdigit() else 1)
+                seconds = int(wait) if wait.isdigit() else 1
+                if seconds > MAX_WAIT:  # não prender a requisição web
+                    raise SpotifyError("O Spotify pediu uma pausa longa. Tente de novo mais tarde.", status)
+                time.sleep(seconds)
                 continue
         if not 200 <= status < 300:
             raise SpotifyError(f"O Spotify respondeu com erro {status}.", status)

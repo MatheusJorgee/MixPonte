@@ -151,3 +151,25 @@ def test_falha_parcial(http, failure):
     assert e.value.added == 100
     assert e.value.url == "https://open.spotify.com/playlist/p1"
     assert e.value.status == getattr(failure, "status_code", None)
+
+
+def test_429_espera_longa_nao_trava(http):
+    http.responses += [Response(429, headers={"Retry-After": "31"})]
+    with pytest.raises(spotify.SpotifyError, match="mais tarde") as e:
+        spotify.search("tok", "x")
+    assert e.value.status == 429 and len(http.calls) == 1 and http.sleeps == []
+
+
+def test_429_no_limite_ainda_espera(http):
+    http.responses += [Response(429, headers={"Retry-After": "30"}), ok()]
+    assert spotify.search("tok", "x") == []
+    assert http.sleeps == [30]
+
+
+def test_429_espera_longa_no_lote_vira_falha_parcial(http):
+    http.responses += [created(), Response(201, {}), Response(429, headers={"Retry-After": "86400"})]
+    with pytest.raises(spotify.PartialError, match="mais tarde") as e:
+        spotify.create_playlist("tok", "Mix", uris(150))
+    assert (e.value.status, e.value.added) == (429, 100)
+    assert e.value.url == "https://open.spotify.com/playlist/p1"
+    assert http.sleeps == []
