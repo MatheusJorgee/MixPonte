@@ -16,6 +16,8 @@ class Track:
 VERSIONS = [r"ao vivo|live", r"acustico|acoustic", "remix", "instrumental", "sanfona", "versao", "cover", "playback"]
 VERSION_WORDS = rf"\b(?:{'|'.join(VERSIONS)})\b"
 DISC_BLOCK = r"(?i)[(\[][^()\[\]]*\b(?:dvd|cd|repert[óo]rio)\b[^()\[\]]*[)\]]"
+# "ft" e "part" também são palavras comuns: "6 ft" e "Part 2" não são créditos.
+CREDIT = r"(?i)(?:\bfeat\b|(?<!\d )\bft\b|\bpart\.(?!\s*(?:\d|[ivx]+\b))).*?(?=[()\[\]]| - |$)"
 NOISE = r"(?i)\b(?:(?:clipe|v[íi]deo) oficial|official (?:music )?video|lyric video|lyrics|lan[çc]amento oficial)\b"
 
 
@@ -26,14 +28,13 @@ def normalize(text):
 
 
 def versions(title):
-    text = normalize(re.sub(DISC_BLOCK, " ", title))
+    text = normalize(title)
     return {v for v in VERSIONS if re.search(rf"\b(?:{v})\b", text)}
 
 
 def name(title):
     """Título só com o nome da música; vazio se houver apenas palavras de versão."""
-    title = re.sub(r"(?i)\bfeat\b.*?(?=[()\[\]]| - |$)", " ", title)
-    return " ".join(re.sub(VERSION_WORDS, " ", normalize(title)).split())
+    return " ".join(re.sub(VERSION_WORDS, " ", normalize(re.sub(CREDIT, " ", title))).split())
 
 
 def clean(track):
@@ -56,6 +57,11 @@ def clean(track):
     return replace(track, title=title, artists=artists)
 
 
+def key(title):
+    """Nome para comparar; cai no título normalizado se só houver palavras de versão."""
+    return name(title) or normalize(title)
+
+
 def ratio(a, b):
     return SequenceMatcher(None, a, b).ratio()
 
@@ -66,13 +72,15 @@ def classify(source, candidates):
     scored = []
     for candidate in candidates:
         cand = clean(candidate)
-        title = ratio(name(src.title) or normalize(src.title), name(cand.title) or normalize(cand.title))
+        a_key, b_key = key(src.title), key(cand.title)
+        title = ratio(a_key, b_key)
         if title < 0.5:
             continue
         artist = max((ratio(normalize(a).replace(" ", ""), normalize(b).replace(" ", ""))
                       for a in src.artists for b in cand.artists), default=0)
         diff = abs(source.seconds - candidate.seconds)
-        sure = (title >= 0.85 and artist >= 0.6 and diff <= 10
+        words = a_key.replace(" ", "")  # mesmas palavras e números; espaçamento não conta
+        sure = (words != "" and words == b_key.replace(" ", "") and artist >= 0.6 and diff <= 10
                 and versions(source.title) == versions(candidate.title))
         score = 0.55 * title + 0.35 * artist + 0.10 * (1 - min(diff, 60) / 60)
         scored.append((sure, score, candidate))

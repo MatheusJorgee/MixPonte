@@ -1,3 +1,5 @@
+import pytest
+
 from matching import Track as T, clean, classify
 
 def status(src, cand): return classify(src, [cand])[0]
@@ -38,8 +40,34 @@ def test_nao_encontrada():
     assert classify(T("Tubarões", ["Éder Teixeira"], 180), [T("Locutor", ["Marquinhos"], 180)]) == ("nao_encontrada", [])
     assert classify(T("Tubarões", ["Éder Teixeira"], 180), []) == ("nao_encontrada", [])
 
-def test_versao_dentro_de_bloco_dvd_nao_conta():
-    assert status(T("Devolva-me [DVD Ao Vivo em Recife]", ["X"], 100), T("Devolva-me", ["X"], 100)) == "certa"
+def pair(a, b): return status(T(a, ["X"], 100), T(b, ["X"], 100))
+
+@pytest.mark.parametrize("title", ["Meu Bem [DVD Ao Vivo em Recife]", "Meu Bem (Ao Vivo no DVD)", "Meu Bem (CD Acústico)"])
+def test_versao_dentro_de_bloco_de_disco_conta(title):
+    assert pair(title, "Meu Bem") == "conferir"
+
+def test_mesma_versao_dentro_e_fora_do_bloco():
+    assert pair("Meu Bem (Ao Vivo)", "Meu Bem [DVD Ao Vivo]") == "certa"
+
+@pytest.mark.parametrize("a, b", [("Saudade Parte 1", "Saudade Parte 2"),
+                                  ("Meu Pedaço de Pecado", "Meu Pedaço de Pecado 2"),
+                                  ("Meu Amor", "Teu Amor"), ("Amor de Verão", "Amor de Verdade"),
+                                  ("Saudade Part 1", "Saudade Part 2"), ("The Best Part of Me", "The Best Part of You")])
+def test_palavras_ou_numeros_diferentes(a, b):
+    assert pair(a, b) == "conferir"
+
+def test_caixa_acento_pontuacao_e_espaco_nao_contam():
+    assert pair("Devolva-me, Coração!", "devolva me coracao") == "certa"
+    assert pair("Pout Pourri", "Poutpourri") == "certa"
+
+@pytest.mark.parametrize("credit", ["ft. Fulano", "(ft. Fulano)", "ft Fulano", "part. Fulano", "(Part. Fulano)",
+                                    "[part. especial Fulano]", "feat. Fulano", "(feat Fulano)"])
+def test_creditos_nao_contam(credit):
+    assert pair(f"Meu Bem {credit}", "Meu Bem") == "certa"
+
+@pytest.mark.parametrize("title", ["", "???", "(Clipe Oficial)"])
+def test_titulo_vazio_nunca_e_certa(title):
+    assert pair(title, title) != "certa"
 
 def test_artista_no_titulo_nao_vira_musica():
     for title, expected in [("João Gomes - Meu Bem", "Meu Bem"), ("Meu Bem - João Gomes", "Meu Bem"),
