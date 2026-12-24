@@ -93,6 +93,14 @@ legend { padding:0; margin-bottom:.4rem; font-weight:600; }
 .chip > span { min-width:0; }
 .chip:hover, .chip:has(:checked) { background:var(--raise); }
 .chip:has(:focus-visible) { outline:3px solid var(--ink); outline-offset:2px; }
+.hand { margin-top:.5rem; }
+.songs .hand { grid-column:3 / -1; margin:-.4rem 0 .4rem; }
+.hand summary { width:fit-content; padding:.4rem 0; color:var(--soft); font-size:.875rem; cursor:pointer; touch-action:manipulation; }
+.hand summary:hover { color:var(--ink); text-decoration:underline; }
+.hand > div { display:flex; gap:.5rem; max-width:32rem; margin:.25rem 0; }
+.hand input[type=text] { flex:1; }
+.hand p { margin:.5rem 0; }
+fieldset, .songs > li { scroll-margin-top:1rem; }
 
 @media (max-width:36rem) {
   .head { grid-template-columns:7rem minmax(0,1fr); grid-template-areas:"cover status" "name name" "actions actions"; grid-template-rows:auto; }

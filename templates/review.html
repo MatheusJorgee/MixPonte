@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "song.html" import certain, doubtful, missing with context %}
+{% from "song.html" import certain, doubtful, missing, hand_script with context %}
 {% from "cover.html" import art, script %}
 {% block title %}Prévia{% endblock %}
 {% block main %}
@@ -29,9 +29,9 @@
   {{ doubtful(groups.conferir, choices) }}
   {% endif %}
 
-  {{ missing(groups.nao_encontrada) }}
+  {{ missing(groups.nao_encontrada, choices) }}
 
   <div class="go"><button data-wait>Criar playlist privada</button></div>
 </form>
-{{ script() }}
+{{ script() }}{{ hand_script() }}
 {% endblock %}

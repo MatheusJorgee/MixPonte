@@ -29,6 +29,8 @@ Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`). Há um campo s
 
 Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e colar um link de vídeo, mix ou playlist já inicia a busca. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
 
+Em cada música de "Conferir" ou "Não encontradas", **Buscar outro nome** procura no Spotify o que você escrever e mostra até 5 resultados para escolher. O que já estava marcado continua marcado, e nada entra na playlist sem o clique de criar ou acrescentar.
+
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 
 Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.

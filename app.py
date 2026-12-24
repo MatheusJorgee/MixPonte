@@ -39,6 +39,7 @@ ERRORS = {400: "Pedido inválido ou formulário expirado. Abra http://127.0.0.1:
           413: "Arquivo grande demais. Escolha uma imagem menor."}
 EXPIRED = "Essa revisão não vale mais. Cole o link ou a lista de novo."
 PICK_ONE = "Marque pelo menos uma música."
+MAX_HITS = 5  # resultados mostrados em uma busca à mão
 
 app = Flask(__name__)
 app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]  # barra DNS rebinding
@@ -329,16 +330,18 @@ def labels(job):
 def show_done(job):
     done = job["done"]
     groups = grouped(job["results"])
-    for status in ["certa", "conferir"]:  # só o que ainda não entrou
-        groups[status] = [(number, r) for number, r in groups[status]
-                          if not done["added"] & {c.uri for c in (r["candidates"][:1] if status == "certa"
-                                                                  else r["candidates"])}]
     entered = {}  # o que está na playlist, na ordem do mix
-    for result in job["results"]:
-        for c in result["candidates"][:1] if result["status"] == "certa" else result["candidates"]:
-            if c.uri in done["added"]:
-                entered.setdefault(c.uri, c)
+    for number, result in enumerate(job["results"]):
+        # em "conferir" vale a escolha desta música: a candidata pode ter entrado por outra linha
+        uris = done["added"] if result["status"] == "certa" else result.get("entered", set())
+        inside = [c for c in result["candidates"][:1 if result["status"] == "certa" else None] if c.uri in uris]
+        if inside:  # só fica nos grupos o que ainda não entrou
+            groups[result["status"]].remove((number, result))
+        for c in inside:
+            entered.setdefault(c.uri, c)
+    form = job.get("add_form")  # depois de uma busca à mão, as escolhas voltam como estavam
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
+                           picked=form.getlist("certa") if form else [], choices=form or {},
                            entered=list(entered.values()), total=len(job["tracks"]),
                            cover=cover_src(job, done.get("cover")),
                            personal=job["personal"], notice=STATE.pop("notice", None), **labels(job))
@@ -385,18 +388,25 @@ def progress():
 
 
 def chosen(results, form):
-    """URIs aprovadas, na ordem do mix."""
+    """{número da música: URI aprovada}, na ordem do mix."""
     certain = set(form.getlist("certa"))
-    uris = []
+    uris = {}
     for number, result in enumerate(results):
         candidates = result["candidates"]
         if result["status"] == "certa" and str(number) in certain:
-            uris.append(candidates[0].uri)
+            uris[number] = candidates[0].uri
         elif result["status"] == "conferir":
             options = {str(i): candidate for i, candidate in enumerate(candidates)}
             if pick := options.get(form.get(f"escolha{number}")):
-                uris.append(pick.uri)
+                uris[number] = pick.uri
     return uris
+
+
+def mark_entered(job, picks):
+    """Anota em cada música o que ela pôs na playlist."""
+    for number, uri in picks.items():
+        if uri in job["done"]["added"]:
+            job["results"][number].setdefault("entered", set()).add(uri)
 
 
 def current_job():
@@ -405,23 +415,69 @@ def current_job():
     return job if job and "results" in job and request.form.get("mix") == job["id"] else None
 
 
-@app.post("/create")
-def create():
-    job = current_job()
-    if not job:
-        return back(EXPIRED)
+def keep_preview(job):
+    """Guarda o que foi preenchido na prévia; devolve (nome, capa)."""
     name = request.form.get("name", "").strip()[:100]
     upload = request.files.get("cover")
     jpeg = (upload.read() if upload else b"") or job.get("cover")
     if "done" not in job:
         job.update(form=request.form, name=name, cover=jpeg)
-    uris = chosen(job["results"], request.form)
-    if "done" not in job and not uris:
+    return name, jpeg
+
+
+@app.post("/create")
+def create():
+    job = current_job()
+    if not job:
+        return back(EXPIRED)
+    name, jpeg = keep_preview(job)
+    picks = chosen(job["results"], request.form)
+    if "done" not in job and not picks:
         return back(PICK_ONE, "/review")
-    return create_once(job, uris, name or job["title"], jpeg)
+    return create_once(job, picks, name or job["title"], jpeg)
 
 
-def create_once(job, uris, name, jpeg):
+@app.post("/search")
+def search_by_hand():
+    """Outro nome para uma duvidosa ou não encontrada; só acrescenta opções, quem escolhe é o usuário."""
+    job = current_job()
+    if not job:
+        return back(EXPIRED)
+    number = request.form.get("buscar", "")
+    result = {str(n): r for n, r in enumerate(job["results"]) if r["status"] != "certa"}.get(number)
+    if not result:
+        abort(400)
+    if "done" in job:
+        job["add_form"] = request.form
+    else:
+        keep_preview(job)
+    text = request.form.get(f"busca{number}", "").strip()[:200]
+    here = f"/review#m{number}"
+    if not text:
+        result["message"] = "Escreva o nome da música para buscar."
+        return redirect(here)
+    token = current_token()
+    if not token:
+        return ask_login()
+    try:
+        hits = spotify.search(token, text)[:MAX_HITS]
+    except spotify.SpotifyError as error:
+        if error.status == 401:
+            raise
+        return back(str(error), "/review")
+    result["message"] = "" if hits else f"Nada encontrado para «{text}»."
+    if hits:
+        # os candidatos só crescem: uma aba antiga ainda manda índices que apontam para eles
+        candidates = result["candidates"]
+        first = result.setdefault("first", {c.uri for c in candidates})
+        known = {c.uri for c in candidates}
+        candidates.extend(hit for hit in hits if hit.uri not in known)
+        result["shown"] = first | {hit.uri for hit in hits}
+        result["status"] = "conferir"
+    return redirect(here)
+
+
+def create_once(job, picks, name, jpeg):
     failures = job.get("failures", 0)
     with CREATE_LOCK:  # um segundo clique espera aqui e recebe o mesmo desfecho
         if "done" in job:
@@ -434,7 +490,8 @@ def create_once(job, uris, name, jpeg):
         if not token:
             return redirect("/review")
         try:
-            job["done"] = make_playlist(token, uris, name)
+            job["done"] = make_playlist(token, list(picks.values()), name)
+            mark_entered(job, picks)
         except Exception as error:
             if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado
                 job.update(error=error, failures=failures + 1, failed=True)
@@ -496,13 +553,15 @@ def add():
         picked = chosen(job["results"], request.form)
         if not picked:
             return back(PICK_ONE, "/review")
-        uris = [uri for uri in dict.fromkeys(picked) if uri not in done["added"]]
-        if not uris:  # reenvio: já entraram
+        uris = [uri for uri in dict.fromkeys(picked.values()) if uri not in done["added"]]
+        if not uris:  # reenvio, ou a música já entrou por outra linha
+            mark_entered(job, picked)
             return redirect("/review")
         token = current_token()
         if not token:
             return ask_login()
         done["chosen"].update(uris)
+        job.pop("add_form", None)
         try:
             spotify.add_items(token, done["id"], uris)
             done["added"].update(uris)
@@ -513,6 +572,7 @@ def add():
             job["add_failures"] = failures + 1
             if partial.status == 401:
                 STATE.pop("token", None)
+        mark_entered(job, picked)
     return redirect("/review")
 
 

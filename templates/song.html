@@ -19,27 +19,52 @@
   </ul>
 {% endmacro %}
 
+{# Busca à mão: o botão envia o formulário em volta para /search, que guarda o que já estava marcado. #}
+{% macro by_hand(number, r, choices) %}
+  {% set text = choices.get("busca" ~ number, "") %}
+  <details class="hand"{% if text or r.message %} open{% endif %}>
+    <summary>Buscar outro nome<span class="sr"> para {{ r.source.title }}</span></summary>
+    <div>
+      <input type="text" name="busca{{ number }}" value="{{ text }}" maxlength="200" placeholder="Nome da música e artista…" aria-label="Outro nome para {{ r.source.title }}" spellcheck="false">
+      <button class="ghost" name="buscar" value="{{ number }}" formaction="/search" formnovalidate data-wait>Buscar<span class="sr"> outro nome para {{ r.source.title }}</span></button>
+    </div>
+    {% if r.message %}<p class="meta" role="status">{{ r.message }}</p>{% endif %}
+  </details>
+{% endmacro %}
+
+{% macro hand_script() %}
+<script>
+// Enter no campo de busca à mão busca (sem JavaScript, Enter não faz nada)
+document.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing || !event.target.matches(".hand input")) return;
+  event.preventDefault();
+  if (!event.repeat) event.target.parentElement.querySelector("button").click();
+});
+</script>
+{% endmacro %}
+
 {% macro doubtful(items, choices={}) %}
   {% for number, r in items %}
     {% set choice = choices.get("escolha" ~ number, "") %}
-    <fieldset>
+    <fieldset id="m{{ number }}">
       <legend>{{ r.source.title }}<span class="meta">{{ origin }}: {{ r.source.artists | join(", ") or "sem artista" }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
       <div class="chips">
-      {% for c in r.candidates %}
-      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if choice == loop.index0 | string %} checked{% endif %}>{{ song(c, r.source) }}</label>
-      {% endfor %}
+      {% for c in r.candidates %}{% set mine = choice == loop.index0 | string %}{% if not r.shown or c.uri in r.shown or mine %}
+      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}>{{ song(c, r.source) }}</label>
+      {% endif %}{% endfor %}
       <label class="chip"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular</span></label>
       </div>
+      {{ by_hand(number, r, choices) }}
     </fieldset>
   {% else %}<p>Nenhuma música neste grupo.</p>
   {% endfor %}
 {% endmacro %}
 
-{% macro missing(items) %}
+{% macro missing(items, choices={}) %}
   {% if items %}
   <h2>Não encontradas ({{ items | length }})</h2>
   <ul class="songs">
-  {% for number, r in items %}<li><span class="num">{{ number + 1 }}</span>{{ thumb(number) }}{{ song(r.source) }}</li>
+  {% for number, r in items %}<li id="m{{ number }}"><span class="num">{{ number + 1 }}</span>{{ thumb(number) }}{{ song(r.source) }}{{ by_hand(number, r, choices) }}</li>
   {% endfor %}
   </ul>
   {% endif %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "song.html" import certain, doubtful, missing, thumb with context %}
+{% from "song.html" import certain, doubtful, missing, thumb, hand_script with context %}
 {% set incomplete = done.chosen - done.added %}
 {% from "cover.html" import art, script %}
 {% block title %}Playlist criada{% endblock %}
@@ -34,24 +34,25 @@
 {% endfor %}
 </ol>
 
-{% if groups.certa or groups.conferir %}
 <form method="post" action="/add" autocomplete="off">
+  <button type="submit" disabled hidden></button>{# Enter na busca não acrescenta nada #}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="mix" value="{{ mix }}">
+  {% if groups.certa or groups.conferir %}
   {% if groups.certa %}
   <h2>Certas que não entraram ({{ groups.certa | length }})</h2>
-  {{ certain(groups.certa, []) }}
+  {{ certain(groups.certa, picked) }}
   {% endif %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
   <p class="meta">Marque a versão certa das que você quer acrescentar.</p>
-  {{ doubtful(groups.conferir) }}
+  {{ doubtful(groups.conferir, choices) }}
   <button class="ghost">Acrescentar à playlist</button>
-</form>
-{% else %}
-<p class="meta">Conferir (0): nada pendente.</p>
-{% endif %}
+  {% else %}
+  <p class="meta">Conferir (0): nada pendente.</p>
+  {% endif %}
 
-{{ missing(groups.nao_encontrada) }}
+  {{ missing(groups.nao_encontrada, choices) }}
+</form>
 <p><a href="/">Levar outra lista</a></p>
-{{ script() }}
+{{ script() }}{{ hand_script() }}
 {% endblock %}

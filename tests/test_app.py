@@ -227,7 +227,7 @@ def test_nada_marcado(client, fake, doubtful):
     assert not fake.created
 
 
-@pytest.mark.parametrize("url", ["/mix", "/create", "/add", "/rename", "/cover", "/logout"])
+@pytest.mark.parametrize("url", ["/mix", "/create", "/search", "/add", "/rename", "/cover", "/logout"])
 def test_sem_csrf(client, fake, url):
     assert client.post(url, data={"text": LINK}).status_code == 400
     assert client.post(url, data={"text": LINK, "csrf": "é"}).status_code == 400
@@ -1077,3 +1077,145 @@ def test_servidor_usa_o_log_sem_code(monkeypatch):
     monkeypatch.setattr(web.app, "run", lambda **kw: runs.append(kw))
     web.main()
     assert runs[0]["request_handler"] is web.Handler and runs[0]["host"] == "127.0.0.1"
+
+
+HITS = [Track(f"Sumida {n}", ["Achada"], 100 + n, f"uri:achada{n}") for n in range(7)]
+
+
+@pytest.fixture
+def by_hand(monkeypatch):
+    """O Spotify passa a ter uma música que só aparece com outro nome."""
+    monkeypatch.setitem(FOUND, "outro nome", HITS)
+
+
+def hand(client, mix, number=2, text="outro nome", **data):
+    return post(client, "/search", mix=mix, buscar=str(number), **{f"busca{number}": text, **data})
+
+
+def options(html, number):
+    """[(valor, marcado, título)] das opções de uma música."""
+    return [(value, bool(on), title) for value, on, title in re.findall(
+        rf'name="escolha{number}" value="(\d+)"( checked)?><span><strong>(.*?)</strong>', html)]
+
+
+def test_buscar_a_mao_na_previa_nao_perde_as_escolhas(client, fake, by_hand):
+    login(client)
+    mix = mix_id(client.get("/review").text)
+    response = hand(client, mix, certa=["3"], escolha1="0", name="Forró", busca1="rascunho",
+                    cover=(io.BytesIO(b"\xff\xd8\xffnova"), "f.jpg"))
+    assert response.location == "/review#m2" and fake.queries[-1] == "outro nome"
+    html = client.get("/review").text
+    assert 'id="m2"' in html and options(html, 2) == [(str(n), False, f"Sumida {n}") for n in range(5)]
+    assert checked(html) == ["3"] and options(html, 1)[0][1] and 'value="Forró"' in html
+    assert "base64,/9j/bm92YQ==" in html and 'value="outro nome"' in html and 'value="rascunho"' in html
+    assert "Conferir (2)" in html and "Não encontradas" not in html and not fake.created
+    confirm(client, html, certa=["3"], escolha1="0", escolha2="4", name="Forró")
+    assert fake.created == [("token", "Forró", ["uri:mesa", "uri:achada4", "uri:xote"])]
+
+
+def test_buscar_de_novo_guarda_a_escolhida_e_os_indices(client, fake, by_hand, monkeypatch):
+    """Uma aba antiga manda índices da busca anterior: eles têm de continuar apontando para a mesma música."""
+    monkeypatch.setitem(FOUND, "terceiro", [HITS[4], Track("Certa", ["X"], 100, "uri:certa")])
+    login(client)
+    mix = mix_id(client.get("/review").text)
+    hand(client, mix, 1)
+    assert [title for _, _, title in options(client.get("/review").text, 1)] == [
+        "Naquela Mesa - Remix", *(f"Sumida {n}" for n in range(5))]
+    hand(client, mix, 1, "terceiro", escolha1="3")
+    # sobram a original, a marcada e os resultados novos, sem repetir
+    html = client.get("/review").text
+    assert options(html, 1) == [("0", False, "Naquela Mesa - Remix"), ("3", True, "Sumida 2"),
+                                ("5", False, "Sumida 4"), ("6", False, "Certa")]
+    post(client, "/create", mix=mix, escolha1="1")
+    assert fake.created[0][2] == ["uri:achada0"]
+
+
+def test_buscar_a_mao_sem_resultado_ou_vazio(client, fake):
+    login(client)
+    mix = mix_id(client.get("/review").text)
+    asked = len(fake.queries)
+    assert hand(client, mix, text="   ", certa=["3"]).location == "/review#m2"
+    html = client.get("/review").text
+    assert len(fake.queries) == asked and "Escreva o nome" in html and checked(html) == ["3"]
+    assert hand(client, mix, text="nada <x>").location == "/review#m2"
+    html = client.get("/review").text
+    assert "Nada encontrado para «nada &lt;x&gt;»" in html and "Não encontradas (1)" in html
+
+
+@pytest.mark.parametrize("number", ["0", "99", "-1", "x", "", "\u0662"])
+def test_buscar_a_mao_so_em_duvidosa_ou_nao_encontrada(client, fake, number):
+    login(client)
+    mix = mix_id(client.get("/review").text)
+    asked = len(fake.queries)
+    assert hand(client, mix, number).status_code == 400 and len(fake.queries) == asked
+
+
+def test_buscar_a_mao_em_mix_antigo_nao_vale(client, fake, by_hand):
+    login(client)
+    old = mix_id(client.get("/review").text)
+    post(client, "/mix", text=LINK)
+    client.get("/review")
+    asked = len(fake.queries)
+    assert hand(client, old).location == "/" and len(fake.queries) == asked
+    assert "Essa revisão não vale mais" in client.get("/").text
+    assert "Não encontradas (1)" in client.get("/review").text
+
+
+def test_buscar_a_mao_depois_de_criada(client, fake, by_hand):
+    html, mix = done(client)
+    form = re.search(r'<form method="post" action="/add".*?</form>', html, re.S)[0]
+    assert 'name="busca1"' in form and 'name="busca2"' in form
+    # Enter na busca não pode acrescentar: o botão padrão do formulário fica desligado
+    assert re.search(r"<button[^>]*>", form)[0] == '<button type="submit" disabled hidden>'
+    assert hand(client, mix, escolha1="0").location == "/review#m2"
+    html = client.get("/review").text
+    assert "playlist/abc" in html and options(html, 1)[0][1] and len(options(html, 2)) == 5
+    assert len(fake.created) == 1 and not fake.added  # buscar não cria nem acrescenta
+    post(client, "/add", mix=mix, escolha1="0", escolha2="1")
+    assert fake.added == [("abc", ["uri:mesa", "uri:achada1"])]
+    html = client.get("/review").text
+    assert "4 de 4" in html and "Conferir (0)" in html
+    entered = re.search(r'<ol class="songs">.*?</ol>', html, re.S)[0]
+    assert re.findall(r"<strong>(.*?)</strong>", entered) == ["Timidez", "Naquela Mesa - Remix", "Sumida 1", "Xote &lt;b&gt;"]
+
+
+def test_so_nao_encontradas_depois_de_criada_tambem_busca(client, fake, by_hand):
+    preview = send(client, text="Cavalo de Pau - Timidez\nSumida")
+    mix = mix_id(confirm(client, preview).text)
+    hand(client, mix, 1)
+    post(client, "/add", mix=mix, escolha1="0")
+    assert fake.added == [("abc", ["uri:achada0"])]
+
+
+def test_resultado_que_ja_esta_na_playlist_nao_some_com_a_musica(client, fake, monkeypatch):
+    """A busca à mão pode achar uma música que outra linha já levou."""
+    monkeypatch.setitem(FOUND, "parecida", [FOUND["Timidez"][0], HITS[0]])
+    _, mix = done(client)
+    hand(client, mix, 2, "parecida")
+    html = client.get("/review").text
+    assert [title for _, _, title in options(html, 2)] == ["Timidez", "Sumida 0"]
+    post(client, "/add", mix=mix, escolha2="0")  # já está lá: resolve sem repetir na playlist
+    html = client.get("/review").text
+    assert not fake.added and "2 de 4" in html and "Sumida 0" not in html
+
+
+def test_buscar_na_previa_velha_depois_de_criar_nao_cria_de_novo(client, fake, by_hand):
+    login(client)
+    preview = client.get("/review").text
+    confirm(client, preview)
+    assert hand(client, mix_id(preview), certa=["0", "3"]).location == "/review#m2"
+    assert "playlist/abc" in client.get("/review").text and len(fake.created) == 1 and not fake.added
+
+
+@pytest.mark.parametrize("created", [False, True])
+def test_erro_ao_buscar_a_mao_nao_perde_as_escolhas(client, fake, created):
+    login(client)
+    html = confirm(client).text if created else client.get("/review").text
+    fake.search_error = spotify.SpotifyError("O Spotify pediu uma pausa longa.", 429)
+    assert hand(client, mix_id(html), escolha1="0").location == "/review"
+    html = client.get("/review").text
+    assert "pausa longa" in html and options(html, 1)[0][1]
+    fake.search_error = spotify.SpotifyError("O Spotify respondeu com erro 401.", 401)
+    assert "accounts.spotify.com/authorize" in hand(client, mix_id(html), escolha1="0").text
+    fake.search_error = None
+    assert options(client.get("/review").text, 1)[0][1] and len(fake.created) == int(created)
