@@ -123,29 +123,44 @@ def mix_id(html):
     return re.search(r'name="mix" value="([^"]+)"', html)[1]
 
 
+def checked(preview):
+    return re.findall(r'name="certa" value="(\d+)" checked', preview)
+
+
+def confirm(client, preview=None, **data):
+    """Clica em "Criar playlist privada" na prévia como ela veio."""
+    preview = preview or client.get("/review").text
+    return post(client, "/create", mix=mix_id(preview), **{"certa": checked(preview), **data})
+
+
 def done(client):
-    """Fluxo direto: devolve (página do resultado, id do mix)."""
+    """Cola, confere a prévia e confirma: devolve (página do resultado, id do mix)."""
     login(client)
-    html = client.get("/review").text
+    html = confirm(client).text
     return html, mix_id(html)
 
 
 @pytest.fixture
 def doubtful(monkeypatch):
-    """Nenhuma "certa": nada é criado sozinho e a revisão é manual."""
+    """Nenhuma "certa": só entra o que for escolhido."""
     for title, found in list(FOUND.items()):
         track = found[0]
         monkeypatch.setitem(FOUND, title, [Track(track.title + " - Remix", track.artists, 900, track.uri)])
 
 
 def review(client):
-    """Revisão manual (usar com doubtful)."""
-    return done(client)
-
-
-def test_fluxo_direto_cria_so_com_as_certas(client, fake):
-    assert login(client).location == "/review"
+    """Prévia sem nenhuma certa (usar com doubtful)."""
+    login(client)
     html = client.get("/review").text
+    return html, mix_id(html)
+
+
+def test_so_o_clique_cria_e_so_com_as_certas(client, fake):
+    assert login(client).location == "/review"
+    preview = client.get("/review").text
+    assert "Criar playlist privada" in preview and 'value="Mix: Timidez"' in preview
+    assert checked(preview) == ["0", "3"] and not fake.created
+    html = confirm(client, preview).text
     assert [(token, name, uris) for token, name, uris in fake.created] == [
         ("token", "Mix: Timidez", ["uri:timidez", "uri:xote"])]
     assert "https://open.spotify.com/playlist/abc" in html and "Playlist privada criada · 2 de 4" in html
@@ -241,11 +256,13 @@ def test_401_pede_login_e_depois_continua(client, fake, step):
     error = spotify.SpotifyError("O Spotify respondeu com erro 401.", 401)
     setattr(fake, f"{step}_error", error)
     login(client)
-    response = client.get("/review")
+    response = client.get("/review") if step == "search" else confirm(client)
     assert "token" not in web.STATE
     assert "Entrar no Spotify" in response.text and "accounts.spotify.com/authorize" in response.text
     setattr(fake, f"{step}_error", None)
-    assert "playlist/abc" in client.get("/review").text  # 401 não criou nada: pode criar sozinho
+    preview = client.get("/review").text
+    assert not fake.created  # entrar de novo não cria nada sozinho
+    assert "playlist/abc" in confirm(client, preview).text
     assert len(fake.created) == 1
 
 
@@ -264,9 +281,9 @@ def test_erro_na_busca_vira_mensagem(client, fake, error, message):
 def test_erro_ao_criar_nao_tenta_sozinho_de_novo(client, fake):
     fake.create_error = KeyError("external_urls")
     login(client)
-    assert "Algo não saiu como esperado" in client.get("/review").text
+    assert "Algo não saiu como esperado" in confirm(client).text
     fake.create_error = None
-    html = client.get("/review").text  # recarregar mostra a revisão, sem criar
+    html = client.get("/review").text  # recarregar mostra a prévia, sem criar
     assert "Criar playlist privada" in html and "Confira no Spotify" in html and not fake.created
     post(client, "/mix", link=LINK)  # colar o mesmo link também não cria sozinho
     assert "Criar playlist privada" in client.get("/review").text and not fake.created
@@ -278,7 +295,7 @@ def test_criacao_parcial(client, fake):
     fake.create_error = spotify.PartialError("O Spotify respondeu com erro 500.", 500,
                                              "https://open.spotify.com/playlist/meia", 1)
     login(client)
-    html = client.get("/review").text
+    html = confirm(client).text
     assert "https://open.spotify.com/playlist/meia" in html and "1 de 2" in html and "incompleta" in html
     post(client, "/add", mix=mix_id(html), certa=["0", "3"])  # o que já entrou não volta
     assert fake.added == [("meia", ["uri:xote"])]
@@ -313,11 +330,13 @@ def test_revisao_lenta_nao_sobrescreve_mix_novo(client, fake, monkeypatch):
             newer.append(None)
             monkeypatch.setattr(web, "read_mix", lambda video: other)
             post(client, "/mix", link=LINK)
-            newer[0] = re.search(r'name="mix" value="([^"]+)"', client.get("/review").text)[1]
+            newer[0] = client.get("/review").text
         return fake.search(token, query)
 
     monkeypatch.setattr(spotify, "search", search)
-    client.get("/review")
+    assert client.get("/review").location == "/review"  # a busca velha é descartada
+    assert not fake.created
+    confirm(client, newer[0])
     assert [uris for _, _, uris in fake.created] == [["uri:outra"]]
 
 
@@ -354,8 +373,9 @@ class Slow:
 
 def test_nada_e_oferecido_enquanto_cria(client, fake, monkeypatch):
     login(client)
+    preview = client.get("/review").text
     slow = Slow(fake, monkeypatch)
-    first = slow.submit(None, "/review")
+    first = slow.submit(mix_id(preview), certa=checked(preview))
     assert slow.entered.wait(5)
     during_review = client.get("/review").text
     during_mix = post(client, "/mix", link=LINK).text
@@ -377,8 +397,12 @@ def test_duas_buscas_ao_mesmo_tempo_criam_uma_playlist(client, fake, monkeypatch
     monkeypatch.setattr(spotify, "search", search)
     slow = Slow(fake, monkeypatch)
     slow.go.set()
-    pages = slow.release(slow.submit(None, "/review"), slow.submit(None, "/review"))
-    assert all("playlist/abc" in page or "sendo criada" in page for page in pages) and slow.calls == 1
+    previews = slow.release(slow.submit(None, "/review"), slow.submit(None, "/review"))
+    assert slow.calls == 0
+    mix = mix_id(client.get("/review").text)
+    assert all(mix_id(page) == mix for page in previews)
+    pages = slow.release(slow.submit(mix, certa=["0"]), slow.submit(mix, certa=["0"]))
+    assert all("playlist/abc" in page for page in pages) and slow.calls == 1
 
 
 def test_clique_duplo_termina_no_link(client, fake, monkeypatch, doubtful):
@@ -409,7 +433,7 @@ def test_clique_duplo_com_falha_nao_tenta_de_novo(client, fake, monkeypatch, dou
 def test_falha_ao_criar_manda_conferir(client, fake, error):
     fake.create_error = error
     login(client)
-    assert "Confira no Spotify" in client.get("/review").text
+    assert "Confira no Spotify" in confirm(client).text
 
 
 def test_acrescentar_duvidosa_uma_vez_so(client, fake):
@@ -495,7 +519,7 @@ def test_login_e_salvo_e_reusado(client, fake):
     assert spotify.load_refresh(web.TOKEN_FILE) == "refresh"
     web.STATE.clear()  # programa reiniciado
     assert post(client, "/mix", link=LINK).location == "/review"
-    assert "playlist/abc" in client.get("/review").text
+    assert "playlist/abc" in confirm(client).text
     assert fake.refreshed == ["refresh"] and fake.created[-1][0] == "renovado"
 
 
@@ -532,8 +556,10 @@ def test_login_que_nao_da_para_salvar(client, fake, monkeypatch):
         raise OSError("disco cheio")
 
     monkeypatch.setattr(spotify, "save_refresh", fail)
-    html, _ = done(client)
-    assert "playlist/abc" in html and "salvar o login" in html
+    login(client)
+    preview = client.get("/review").text
+    assert "salvar o login" in preview
+    assert "playlist/abc" in confirm(client, preview).text
 
 
 def test_sair(client, fake):
@@ -574,9 +600,7 @@ def test_arquivos_ficam_na_pasta_do_programa():
 
 
 def test_musica_do_mix_faz_parte_do_rotulo(client, fake):
-    fake.create_error = RuntimeError("x")
     login(client)
-    client.get("/review")
     html = client.get("/review").text
     labels = re.findall(r'<label class="pick"><input type="checkbox".*?</label>', html, re.S)
     assert labels and all("No mix:" in label for label in labels)
@@ -649,7 +673,7 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
             first = new_client()
             post(first, "/mix", link=LINK)
             if already == "done":
-                first.get("/review")
+                confirm(first)
             reads.append(web.STATE["job"])
         return MIX
 
@@ -657,7 +681,9 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
     monkeypatch.setattr(web, "read_mix", read_mix)
     assert post(client, "/mix", link=LINK).location == "/review"
     assert web.STATE["job"] is reads[1]  # o mix da primeira aba não é trocado
-    client.get("/review")
+    page = client.get("/review").text
+    if already == "nada":
+        confirm(client, page)
     assert len(fake.created) == 1
 
 
@@ -780,3 +806,67 @@ def test_lista_do_que_entrou_na_ordem_do_mix(client, fake):
     assert entered(html) == ["Timidez", "Xote &lt;b&gt;"]
     post(client, "/add", mix=mix, escolha1="0")
     assert entered(client.get("/review").text) == ["Timidez", "Naquela Mesa - Remix", "Xote &lt;b&gt;"]
+
+
+def test_get_nunca_cria(client, fake):
+    login(client)
+    for url in ["/review", "/review", "/", "/progress", "/review"]:
+        client.get(url)
+    post(client, "/mix", link=LINK)
+    client.get("/review")
+    assert not (fake.created or fake.added or fake.covers or fake.downloads)
+
+
+def test_previa_tem_capa_nome_e_arte(client, fake, monkeypatch):
+    monkeypatch.setitem(FOUND, "Timidez", [Track("Timidez", ["Cavalo de Pau"], 192, "uri:timidez", "https://i/a.jpg")])
+    login(client)
+    html = client.get("/review").text
+    form = re.search(r'<form method="post" action="/create".*?</form>', html, re.S)[0]
+    assert 'enctype="multipart/form-data"' in form and 'type="file"' in form and 'name="name"' in form
+    assert 'src="https://i.ytimg.com/vi/ctETsCsIRgk/hqdefault.jpg"' in form
+    assert 'src="https://i/a.jpg"' in form
+    # Enter no nome não pode criar: o botão padrão do formulário fica desligado
+    assert re.search(r"<button[^>]*>", form)[0] == '<button type="submit" disabled hidden>'
+
+
+def test_nome_e_desmarcadas_valem_na_criacao(client, fake):
+    login(client)
+    html = confirm(client, certa=["3"], name="  Forró  ").text
+    assert fake.created == [("token", "Forró", ["uri:xote"])] and 'value="Forró"' in html
+    assert "Certas que não entraram (1)" in html
+
+
+def test_nome_em_branco_usa_o_padrao(client, fake):
+    login(client)
+    confirm(client, name="  ")
+    assert fake.created[0][1] == "Mix: Timidez"
+
+
+def test_capa_escolhida_na_previa(client, fake):
+    login(client)
+    html = confirm(client, cover=(io.BytesIO(b"\xff\xd8\xffnova"), "f.jpg")).text
+    assert fake.covers == [("abc", b"\xff\xd8\xffnova")] and not fake.downloads
+    assert 'src="data:image/jpeg;base64,/9j/bm92YQ=="' in html
+
+
+def test_capa_recusada_nao_perde_nem_repete_a_playlist(client, fake):
+    fake.cover_error = spotify.SpotifyError("A capa precisa ser uma imagem JPEG de até 190 KB.")
+    login(client)
+    preview = client.get("/review").text
+    html = confirm(client, preview, cover=(io.BytesIO(b"texto"), "f.png")).text
+    assert "playlist/abc" in html and "Não foi possível colocar a capa" in html and "data:image" not in html
+    confirm(client, preview)
+    assert len(fake.created) == 1
+
+
+def test_falha_ao_criar_guarda_as_escolhas(client, fake):
+    fake.create_error = RuntimeError("x")
+    login(client)
+    confirm(client, certa=["3"], name="Forró", escolha1="0", cover=(io.BytesIO(b"\xff\xd8\xffnova"), "f.jpg"))
+    html = client.get("/review").text
+    assert checked(html) == ["3"] and 'value="Forró"' in html and "base64,/9j/bm92YQ==" in html
+    assert re.search(r'name="escolha1" value="0" checked', html)
+    fake.create_error = None
+    confirm(client, html, escolha1="0", name="Forró")
+    assert fake.created == [("token", "Forró", ["uri:mesa", "uri:xote"])]
+    assert fake.covers == [("abc", b"\xff\xd8\xffnova")]

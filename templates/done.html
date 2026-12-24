@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 {% from "song.html" import certain, doubtful, missing, thumb with context %}
 {% set incomplete = done.chosen - done.added %}
+{% from "cover.html" import art, script %}
 {% block title %}Playlist criada{% endblock %}
 {% block main %}
 {% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <div class="head">
-  <img class="cover" src="{{ cover }}" alt="Capa da playlist" width="360" height="360" fetchpriority="high">
+  <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="mix" value="{{ mix }}">
+    {{ art(cover) }}
+    <button class="ghost" data-nojs>Enviar foto</button>
+  </form>
   <h1>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist privada criada{% endif %} · {{ done.added | length }} de {{ total }}</h1>
   <form class="name" method="post" action="/rename">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -16,15 +22,6 @@
   </form>
   <div class="actions">
     <a class="button" href="{{ done.url }}">Abrir no Spotify</a>
-    <form method="post" action="/cover" enctype="multipart/form-data" id="cover">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="hidden" name="mix" value="{{ mix }}">
-      <label class="sr" for="photo">Foto da capa</label>
-      <input type="file" id="photo" name="cover" accept="image/*" required>
-      <button class="ghost" id="send">Enviar foto</button>
-      <button type="button" class="ghost" id="pick" hidden>Trocar capa</button>
-      <span role="status" id="photo-status"></span>
-    </form>
   </div>
 </div>
 {% if done.error %}<p class="notice" role="alert">{{ done.error }} Confira a playlist no Spotify antes de acrescentar de novo.</p>{% endif %}
@@ -43,7 +40,7 @@
   <input type="hidden" name="mix" value="{{ mix }}">
   {% if groups.certa %}
   <h2>Certas que não entraram ({{ groups.certa | length }})</h2>
-  {{ certain(groups.certa, false) }}
+  {{ certain(groups.certa, []) }}
   {% endif %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
   <p>Marque a versão certa das que você quer na playlist.</p>
@@ -58,41 +55,5 @@
 
 {{ missing(groups.nao_encontrada) }}
 <p><a href="/">Ler outro mix</a></p>
-<script>
-// recorta em quadrado e reduz para JPEG 600x600 antes de enviar
-(() => {
-  const form = document.getElementById("cover"), status = document.getElementById("photo-status");
-  const input = form.cover, pick = document.getElementById("pick");
-  // com JavaScript, um botão só: escolher a foto já envia
-  input.hidden = document.getElementById("send").hidden = true;
-  pick.hidden = false;
-  pick.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => input.files.length && form.requestSubmit());
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    try {
-      const image = await createImageBitmap(form.cover.files[0]);
-      const side = Math.min(image.width, image.height);
-      const canvas = Object.assign(document.createElement("canvas"), { width: 600, height: 600 });
-      const context = canvas.getContext("2d");
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, 600, 600);
-      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 600, 600);
-      let blob, quality = 0.9;
-      do {
-        blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", quality));
-        quality -= 0.1;
-      } while (blob.size > 190000 && quality > 0.2);
-      const files = new DataTransfer();
-      files.items.add(new File([blob], "capa.jpg", { type: "image/jpeg" }));
-      form.cover.files = files.files;
-      status.textContent = "Enviando…";
-      form.submit();
-    } catch {
-      input.value = "";
-      status.textContent = "Não consegui ler essa imagem. Escolha outra foto.";
-    }
-  });
-})();
-</script>
+{{ script() }}
 {% endblock %}

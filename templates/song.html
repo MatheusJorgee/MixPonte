@@ -6,11 +6,12 @@
 {% if image %}<img class="thumb" src="{{ image }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>{% endif %}
 {%- endmacro %}
 
-{% macro certain(items, checked) %}
+{% macro certain(items, picked) %}
   <ul class="songs">
   {% for number, r in items %}
     <li class="check">
-      <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if checked %} checked{% endif %}>
+      <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}>
+        {{ thumb(number, r.candidates[0].image) }}
         <span>{{ song(r.candidates[0], r.source) }}<span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
     </li>
   {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
@@ -18,15 +19,16 @@
   </ul>
 {% endmacro %}
 
-{% macro doubtful(items) %}
+{% macro doubtful(items, choices={}) %}
   {% for number, r in items %}
+    {% set choice = choices.get("escolha" ~ number, "") %}
     <fieldset>
       <legend>{{ r.source.title }}<span class="meta">No mix: {{ r.source.artists | join(", ") }} · {{ r.source.seconds | mss }}</span></legend>
       <div class="chips">
       {% for c in r.candidates %}
-      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}">{{ song(c, r.source) }}</label>
+      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if choice == loop.index0 | string %} checked{% endif %}>{{ song(c, r.source) }}</label>
       {% endfor %}
-      <label class="chip"><input type="radio" name="escolha{{ number }}" value="" checked><span>Pular</span></label>
+      <label class="chip"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular</span></label>
       </div>
     </fieldset>
   {% else %}<p>Nenhuma música neste grupo.</p>

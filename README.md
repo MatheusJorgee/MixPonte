@@ -1,6 +1,6 @@
 # MixPonte (nome provisório)
 
-Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. As músicas certas entram sozinhas; as duvidosas você confere depois.
+Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. Nada é criado antes de você conferir e confirmar.
 
 ## Preparar
 
@@ -19,7 +19,7 @@ Página local que lê um mix do YouTube e cria uma playlist privada no Spotify. 
 
 Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
 
-Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e cole o link do mix. Colar já envia. Na página do resultado você troca o nome, envia uma foto e acrescenta as músicas duvidosas.
+Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e cole o link do mix. Colar já busca as músicas. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
 
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 

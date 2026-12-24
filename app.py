@@ -234,6 +234,17 @@ def grouped(results):
     return groups
 
 
+def default_name(job):
+    return f"Mix: {job['tracks'][0].title}"[:100]
+
+
+def cover_src(job, jpeg):
+    """A foto escolhida (se for mesmo um JPEG) ou a capa do vídeo."""
+    if jpeg and jpeg.startswith(b"\xff\xd8\xff"):
+        return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+    return f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg"
+
+
 def show_done(job):
     done = job["done"]
     groups = grouped(job["results"])
@@ -246,10 +257,9 @@ def show_done(job):
         for c in result["candidates"][:1] if result["status"] == "certa" else result["candidates"]:
             if c.uri in done["added"]:
                 entered.setdefault(c.uri, c)
-    cover = ("data:image/jpeg;base64," + base64.b64encode(done["cover"]).decode() if "cover" in done
-             else f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg")
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
-                           entered=list(entered.values()), total=len(job["tracks"]), cover=cover,
+                           entered=list(entered.values()), total=len(job["tracks"]),
+                           cover=cover_src(job, done.get("cover")),
                            personal=job["personal"], notice=STATE.pop("notice", None))
 
 
@@ -279,12 +289,15 @@ def review():
         # a primeira busca vale: os índices da tela apontam para ela
         if job.setdefault("results", results) is results:
             log_results(results)
-    certain = [r["candidates"][0].uri for r in job["results"] if r["status"] == "certa"]
-    if certain and not {"failed", "stale"} & job.keys():
-        return create_once(job, certain)
+    # GET nunca cria: daqui sai só a prévia; quem cria é o POST /create
+    groups = grouped(job["results"])
+    form = job.get("form")  # depois de uma falha, as escolhas voltam como estavam
+    picked = set(form.getlist("certa")) if form else {str(number) for number, _ in groups["certa"]}
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
-    return render_template("review.html", groups=grouped(job["results"]), mix=job["id"], logged=logged(),
-                           personal=job["personal"], notice=notice)
+    return render_template("review.html", groups=groups, mix=job["id"], logged=logged(),
+                           picked=picked, choices=form or {}, total=len(job["tracks"]),
+                           name=job.get("name") or default_name(job), default_name=default_name(job),
+                           cover=cover_src(job, job.get("cover")), personal=job["personal"], notice=notice)
 
 
 @app.get("/progress")
@@ -321,13 +334,18 @@ def create():
     job = current_job()
     if not job:
         return back(EXPIRED)
+    name = request.form.get("name", "").strip()[:100]
+    upload = request.files.get("cover")
+    jpeg = (upload.read() if upload else b"") or job.get("cover")
+    if "done" not in job:
+        job.update(form=request.form, name=name, cover=jpeg)
     uris = chosen(job["results"], request.form)
     if "done" not in job and not uris:
         return back(PICK_ONE, "/review")
-    return create_once(job, uris)
+    return create_once(job, uris, name or default_name(job), jpeg)
 
 
-def create_once(job, uris):
+def create_once(job, uris, name, jpeg):
     failures = job.get("failures", 0)
     with CREATE_LOCK:  # um segundo clique espera aqui e recebe o mesmo desfecho
         if "done" in job:
@@ -340,17 +358,16 @@ def create_once(job, uris):
         if not token:
             return redirect("/review")
         try:
-            job["done"] = make_playlist(token, job, uris)
+            job["done"] = make_playlist(token, uris, name)
         except Exception as error:
             if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado
                 job.update(error=error, failures=failures + 1, failed=True)
             raise
-        set_default_cover(job)
+        put_cover(job, jpeg)
     return show_done(job)
 
 
-def make_playlist(token, job, uris):
-    name = f"Mix: {job['tracks'][0].title}"[:100]
+def make_playlist(token, uris, name):
     uris = list(dict.fromkeys(uris))
     error = None
     try:
@@ -370,19 +387,22 @@ def make_playlist(token, job, uris):
             "chosen": set(uris), "added": set(uris[:added]), "error": error}
 
 
-def set_default_cover(job):
-    """Capa do vídeo do mix; qualquer falha vira só um aviso, a playlist já existe."""
-    if "token" not in STATE:
-        return
+def put_cover(job, jpeg):
+    """A foto escolhida ou a capa do vídeo; qualquer falha vira só um aviso, a playlist já existe."""
     try:
-        response = requests.get(f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg",
-                                timeout=10, allow_redirects=False)
-        if response.status_code != 200:
-            raise ValueError(f"imagem respondeu {response.status_code}")
-        spotify.set_cover(STATE["token"], job["done"]["id"], response.content)
+        image = jpeg
+        if not image:
+            response = requests.get(f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg",
+                                    timeout=10, allow_redirects=False)
+            if response.status_code != 200:
+                raise ValueError(f"imagem respondeu {response.status_code}")
+            image = response.content
+        spotify.set_cover(STATE["token"], job["done"]["id"], image)
+        if jpeg:
+            job["done"]["cover"] = jpeg
     except Exception:
         app.logger.warning("Falha ao colocar a capa", exc_info=True)
-        STATE["notice"] = "Não foi possível colocar a capa. Você pode enviar uma foto abaixo."
+        STATE["notice"] = "Não foi possível colocar a capa. Toque na capa para enviar outra foto."
 
 
 @app.post("/add")

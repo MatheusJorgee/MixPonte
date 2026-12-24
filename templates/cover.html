@@ -1,0 +1,57 @@
+{# A própria capa é o botão de trocar; sem JavaScript fica o campo de arquivo comum. #}
+{% macro art(src) %}
+<div class="art">
+  <img class="cover" src="{{ src }}" alt="Capa da playlist" width="360" height="360" fetchpriority="high">
+  <button type="button" class="over" hidden><span>Trocar capa</span></button>
+</div>
+<label class="sr" for="photo">Foto da capa</label>
+<input type="file" id="photo" name="cover" accept="image/*">
+<span role="status" id="photo-status" class="meta"></span>
+{% endmacro %}
+
+{% macro script() %}
+<script>
+// recorta em quadrado, reduz para JPEG 600x600 e mostra na hora; no resultado (data-send) já envia
+(() => {
+  const input = document.getElementById("photo"), form = input.form, status = document.getElementById("photo-status");
+  const art = form.querySelector(".cover"), pick = form.querySelector(".over");
+  const buttons = () => form.querySelectorAll("[data-wait]");
+  let kept = new DataTransfer().files; // a última foto que deu certo
+  input.hidden = true;
+  form.querySelectorAll("[data-nojs]").forEach(button => button.hidden = true);
+  pick.hidden = false;
+  pick.addEventListener("click", () => input.click());
+  input.addEventListener("change", async () => {
+    if (!input.files.length) return;
+    buttons().forEach(button => button.disabled = true);
+    try {
+      const image = await createImageBitmap(input.files[0]);
+      const side = Math.min(image.width, image.height);
+      const canvas = Object.assign(document.createElement("canvas"), { width: 600, height: 600 });
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, 600, 600);
+      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 600, 600);
+      let blob, quality = 0.9;
+      do {
+        blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", quality));
+        quality -= 0.1;
+      } while (blob.size > 190000 && quality > 0.2);
+      const files = new DataTransfer();
+      files.items.add(new File([blob], "capa.jpg", { type: "image/jpeg" }));
+      input.files = kept = files.files;
+      art.src = URL.createObjectURL(blob);
+      status.textContent = "";
+      if ("send" in form.dataset) {
+        status.textContent = "Enviando…";
+        form.submit();
+      }
+    } catch {
+      input.files = kept;
+      status.textContent = "Não consegui ler essa imagem. Escolha outra foto.";
+    }
+    buttons().forEach(button => button.disabled = false);
+  });
+})();
+</script>
+{% endmacro %}
