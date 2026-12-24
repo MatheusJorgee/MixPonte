@@ -4,8 +4,6 @@
 {% from "cover.html" import art, script %}
 {% block title %}Playlist criada{% endblock %}
 {% block main %}
-{% if note %}<p class="notice">{{ note }}</p>{% endif %}
-{% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <div class="head">
   <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -25,6 +23,8 @@
     <a class="button" href="{{ done.url }}">Abrir no Spotify</a>
   </div>
 </div>
+{% if note %}<p>{{ note }}</p>{% endif %}
+{% if personal %}<p>Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.</p>{% endif %}
 {% if done.error %}<p class="notice" role="alert">{{ done.error }} Confira a playlist no Spotify antes de acrescentar de novo.</p>{% endif %}
 {% if incomplete %}<p>Entraram {{ done.added | length }} de {{ done.chosen | length }} músicas escolhidas.</p>{% endif %}
 
@@ -34,7 +34,6 @@
 {% endfor %}
 </ol>
 
-<div class="box">
 {% if groups.certa or groups.conferir %}
 <form method="post" action="/add" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -44,15 +43,13 @@
   {{ certain(groups.certa, []) }}
   {% endif %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
-  <p>Marque a versão certa das que você quer na playlist.</p>
+  <p class="meta">Marque a versão certa das que você quer acrescentar.</p>
   {{ doubtful(groups.conferir) }}
-  <button>Acrescentar à playlist</button>
+  <button class="ghost">Acrescentar à playlist</button>
 </form>
 {% else %}
-<h2>Conferir (0)</h2>
-<p>Nada para conferir.</p>
+<p class="meta">Conferir (0): nada pendente.</p>
 {% endif %}
-</div>
 
 {{ missing(groups.nao_encontrada) }}
 <p><a href="/">Levar outra lista</a></p>

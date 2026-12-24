@@ -18,7 +18,7 @@ from werkzeug.exceptions import HTTPException
 
 import spotify
 from matching import Track, classify, clean, read_list
-from youtube import personal, playlist_id, read_mix, read_playlist, video_id
+from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
 load_dotenv()
 
@@ -155,22 +155,34 @@ def created(job):
     return "done" in job or "failed" in job  # já criou, ou pode ter criado
 
 
-def request_source():
+def request_source(text):
     """(tipo, referência, leitor) do que foi colado; o leitor devolve (nome, faixas, id do vídeo, aviso)."""
-    if "lista" in request.form:
-        found = read_list(request.form["lista"])
+    if not text:
+        raise ValueError("Cole um link, uma lista ou escreva o nome de uma música.")
+    if has_link(text):
+        if len(text.split()) > 1:
+            raise ValueError("Cole só o link, sem outro texto junto.")
+        if playlist := playlist_id(text):
+            return "playlist", playlist, lambda: read_playlist(playlist)
+        video = video_id(text)
+
+        def mix_reader():
+            tracks = read_mix(video)
+            return f"Mix: {tracks[0].title}", tracks, video, ""
+
+        return "mix", video, mix_reader
+    if len(text.splitlines()) > 1:
+        found = read_list(text)
         key = hashlib.sha256(repr(found[1]).encode()).hexdigest()
         return "lista", key, lambda: found
-    link = request.form.get("link", "")
-    if playlist := playlist_id(link):
-        return "playlist", playlist, lambda: read_playlist(playlist)
-    video = video_id(link)
+    name = text[:200]
 
-    def mix_reader():
-        tracks = read_mix(video)
-        return f"Mix: {tracks[0].title}", tracks, video, ""
+    def name_reader():
+        video, title, artists = find_song(name)
+        song = " – ".join([title, *([", ".join(artists)] if artists else [])])
+        return f"Mix: {title}", read_mix(video), video, f"Mix a partir de «{song}»"
 
-    return "mix", video, mix_reader
+    return "nome", name.casefold(), name_reader
 
 
 def reuse(job):
@@ -184,8 +196,9 @@ def mix():
         return page()
     if "job" in STATE:  # pediu outro mix: o anterior não é mais oferecido, mesmo se a leitura falhar
         STATE["job"]["stale"] = True
+    text = request.form.get("text", "").strip()
     try:
-        kind, ref, read = request_source()
+        kind, ref, read = request_source(text)
     except ValueError as error:
         return page(notice=str(error))
     before = STATE.get("job")
@@ -202,7 +215,7 @@ def mix():
         if current and current["source"] == source and (current is not before or created(current)):
             return reuse(current)
         STATE["job"] = {"id": secrets.token_urlsafe(8), "source": source, "title": title[:100], "tracks": tracks,
-                        "video": video, "note": note, "personal": kind == "mix" and personal(request.form["link"])}
+                        "video": video, "note": note, "personal": kind == "mix" and personal(text)}
     finally:
         CREATE_LOCK.release()
     return redirect("/review" if current_token() else authorize_url())
@@ -278,7 +291,7 @@ def thumbnail(video):
 
 def labels(job):
     """Como a tela chama a origem de cada música."""
-    return {"origin": {"mix": "No mix", "playlist": "Na playlist", "lista": "Na lista"}[job["source"][0]],
+    return {"origin": {"mix": "No mix", "nome": "No mix", "playlist": "Na playlist", "lista": "Na lista"}[job["source"][0]],
             "note": job["note"]}
 
 

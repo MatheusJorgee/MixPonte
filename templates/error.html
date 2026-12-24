@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Erro{% endblock %}
-{% block look %}full{% endblock %}
 {% block layout %}hero{% endblock %}
 {% block notice %}{% endblock %}
 {% block main %}
 <h1>Não deu certo</h1>
-<p class="lead" role="alert">{{ notice }}</p>
+<p role="alert">{{ notice }}</p>
 <p><a class="button" href="http://127.0.0.1:8888/">Voltar ao início</a></p>
 {% endblock %}

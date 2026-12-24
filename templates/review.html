@@ -3,8 +3,6 @@
 {% from "cover.html" import art, script %}
 {% block title %}Prévia{% endblock %}
 {% block main %}
-{% if note %}<p class="notice">{{ note }}</p>{% endif %}
-{% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -19,14 +17,17 @@
     </div>
   </div>
 
+  {% if note %}<p>{{ note }}</p>{% endif %}
+  {% if personal %}<p>Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.</p>{% endif %}
+
   <h2>Certas ({{ groups.certa | length }})</h2>
   {{ certain(groups.certa, picked) }}
 
-  <div class="box">
+  {% if groups.conferir %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
-  <p>Escolha a versão certa de cada uma. Sem escolha, ela fica de fora.</p>
+  <p class="meta">Escolha a versão certa. Sem escolha, a música fica de fora.</p>
   {{ doubtful(groups.conferir, choices) }}
-  </div>
+  {% endif %}
 
   {{ missing(groups.nao_encontrada) }}
 

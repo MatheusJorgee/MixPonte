@@ -31,13 +31,21 @@ class Fake:
     def __init__(self):
         self.queries, self.created = [], []
         self.added, self.renamed, self.covers, self.downloads, self.refreshed = [], [], [], [], []
+        self.names, self.mixes, self.name_error = [], [], None
         self.search_error = self.create_error = self.read_error = None
         self.add_error = self.cover_error = self.refresh_error = self.download_error = None
 
     def read_mix(self, video_id):
         if self.read_error:
             raise self.read_error
+        self.mixes.append(video_id)
         return MIX
+
+    def find_song(self, text):
+        self.names.append(text)
+        if self.name_error:
+            raise self.name_error
+        return "ctETsCsIRgk", "Timidez", ["Cavalo de Pau"]
 
     def search(self, token, query):
         if self.search_error:
@@ -85,6 +93,7 @@ def fake(monkeypatch, tmp_path):
     fake = Fake()
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "cliente")
     monkeypatch.setattr(web, "read_mix", fake.read_mix)
+    monkeypatch.setattr(web, "find_song", fake.find_song, raising=False)
     for name in ["search", "create_playlist", "add_items", "rename_playlist", "set_cover", "refresh"]:
         monkeypatch.setattr(spotify, name, getattr(fake, name))
     monkeypatch.setattr(web.requests, "get", fake.get)
@@ -114,7 +123,7 @@ def post(client, url, **data):
 
 def login(client):
     """Cola o link e volta do Spotify."""
-    response = post(client, "/mix", link=LINK)
+    response = post(client, "/mix", text=LINK)
     state = parse_qs(urlsplit(response.location).query)["state"][0]
     return client.get(f"/callback?code=c&state={state}")
 
@@ -181,7 +190,7 @@ def test_recarregar_nao_duplica(client, fake):
 
 def test_colar_o_mesmo_mix_de_novo_mostra_o_resultado(client, fake):
     done(client)
-    assert post(client, "/mix", link=LINK).location == "/review"
+    assert post(client, "/mix", text=LINK).location == "/review"
     assert "playlist/abc" in client.get("/review").text
     assert len(fake.created) == 1
 
@@ -203,7 +212,7 @@ def test_revisao_manual(client, fake, doubtful):
 
 def test_revisao_antiga_nao_vale_para_mix_novo(client, fake, doubtful):
     _, old = review(client)
-    post(client, "/mix", link=LINK)
+    post(client, "/mix", text=LINK)
     client.get("/review")
     assert post(client, "/create", mix=old, escolha0="0").location == "/"
     assert not fake.created
@@ -219,8 +228,8 @@ def test_nada_marcado(client, fake, doubtful):
 
 @pytest.mark.parametrize("url", ["/mix", "/create", "/add", "/rename", "/cover", "/logout"])
 def test_sem_csrf(client, fake, url):
-    assert client.post(url, data={"link": LINK}).status_code == 400
-    assert client.post(url, data={"link": LINK, "csrf": "é"}).status_code == 400
+    assert client.post(url, data={"text": LINK}).status_code == 400
+    assert client.post(url, data={"text": LINK, "csrf": "é"}).status_code == 400
 
 
 def test_host_estranho(client):
@@ -237,7 +246,7 @@ def test_sem_estado(client, method, url, notice):
 
 
 def test_callback_recusado(client):
-    post(client, "/mix", link=LINK)
+    post(client, "/mix", text=LINK)
     response = client.get("/callback?error=access_denied", follow_redirects=True)
     assert "não foi autorizado" in response.text
     assert "token" not in web.STATE
@@ -245,7 +254,7 @@ def test_callback_recusado(client):
 
 @pytest.mark.parametrize("query", ["code=c&state=errado", "code=c", ""])
 def test_callback_state_errado(client, query):
-    post(client, "/mix", link=LINK)
+    post(client, "/mix", text=LINK)
     response = client.get(f"/callback?{query}", follow_redirects=True)
     assert "Não foi possível confirmar o login" in response.text
     assert "token" not in web.STATE
@@ -285,7 +294,7 @@ def test_erro_ao_criar_nao_tenta_sozinho_de_novo(client, fake):
     fake.create_error = None
     html = client.get("/review").text  # recarregar mostra a prévia, sem criar
     assert "Criar playlist privada" in html and "Confira no Spotify" in html and not fake.created
-    post(client, "/mix", link=LINK)  # colar o mesmo link também não cria sozinho
+    post(client, "/mix", text=LINK)  # colar o mesmo link também não cria sozinho
     assert "Criar playlist privada" in client.get("/review").text and not fake.created
     assert post(client, "/create", mix=mix_id(html), certa=["0"]).status_code == 200
     assert len(fake.created) == 1
@@ -304,18 +313,18 @@ def test_criacao_parcial(client, fake):
 
 def test_erro_do_youtube(client, fake):
     fake.read_error = RuntimeError("O YouTube não respondeu como esperado.")
-    response = post(client, "/mix", link=LINK)
+    response = post(client, "/mix", text=LINK)
     assert response.status_code != 500 and "O YouTube não respondeu como esperado." in response.text
 
 
 def test_link_invalido(client):
-    assert "Cole o link de um mix" in post(client, "/mix", link="abc").text
+    assert "Não consigo usar esse link" in post(client, "/mix", text="https://youtube.com/watch?v=ctETsCsIRgk").text
 
 
 def test_sem_client_id(client, fake, monkeypatch):
     monkeypatch.delenv("SPOTIFY_CLIENT_ID")
     assert "SPOTIFY_CLIENT_ID" in client.get("/").text
-    response = post(client, "/mix", link=LINK)
+    response = post(client, "/mix", text=LINK)
     assert response.status_code == 200 and "SPOTIFY_CLIENT_ID" in response.text
 
 
@@ -329,7 +338,7 @@ def test_revisao_lenta_nao_sobrescreve_mix_novo(client, fake, monkeypatch):
         if not newer:  # no meio da busca do mix A, o usuário cola o mix B e revisa
             newer.append(None)
             monkeypatch.setattr(web, "read_mix", lambda video: other)
-            post(client, "/mix", link=LINK)
+            post(client, "/mix", text=LINK)
             newer[0] = client.get("/review").text
         return fake.search(token, query)
 
@@ -378,7 +387,7 @@ def test_nada_e_oferecido_enquanto_cria(client, fake, monkeypatch):
     first = slow.submit(mix_id(preview), certa=checked(preview))
     assert slow.entered.wait(5)
     during_review = client.get("/review").text
-    during_mix = post(client, "/mix", link=LINK).text
+    during_mix = post(client, "/mix", text=LINK).text
     page, = slow.release(first)
     for text in [during_review, during_mix]:
         assert "sendo criada" in text and "Criar playlist privada" not in text
@@ -518,7 +527,7 @@ def test_login_e_salvo_e_reusado(client, fake):
     done(client)
     assert spotify.load_refresh(web.TOKEN_FILE) == "refresh"
     web.STATE.clear()  # programa reiniciado
-    assert post(client, "/mix", link=LINK).location == "/review"
+    assert post(client, "/mix", text=LINK).location == "/review"
     assert "playlist/abc" in confirm(client).text
     assert fake.refreshed == ["refresh"] and fake.created[-1][0] == "renovado"
 
@@ -533,21 +542,21 @@ def test_token_vencido_e_renovado(client, fake):
 @pytest.mark.parametrize("content", ["lixo", '{"refresh_token": "r", "scope": "antigo"}'])
 def test_login_salvo_que_nao_serve_pede_login(client, fake, content):
     web.TOKEN_FILE.write_text(content, encoding="utf-8")
-    assert "accounts.spotify.com" in post(client, "/mix", link=LINK).location
+    assert "accounts.spotify.com" in post(client, "/mix", text=LINK).location
     assert not fake.refreshed
 
 
 def test_login_revogado_pede_login(client, fake):
     spotify.save_refresh("velho", web.TOKEN_FILE)
     fake.refresh_error = spotify.InvalidGrant("erro 400", 401)
-    response = post(client, "/mix", link=LINK)
+    response = post(client, "/mix", text=LINK)
     assert "accounts.spotify.com" in response.location and not web.TOKEN_FILE.exists()
 
 
 def test_sem_rede_ao_renovar_nao_apaga_o_login(client, fake):
     spotify.save_refresh("bom", web.TOKEN_FILE)
     fake.refresh_error = spotify.SpotifyError("Não foi possível falar com o Spotify.")
-    assert "Não foi possível falar" in post(client, "/mix", link=LINK).text
+    assert "Não foi possível falar" in post(client, "/mix", text=LINK).text
     assert web.TOKEN_FILE.exists()
 
 
@@ -568,7 +577,7 @@ def test_sair(client, fake):
     assert post(client, "/logout").location == "/"
     assert not web.TOKEN_FILE.exists() and "token" not in web.STATE
     assert 'action="/logout"' not in client.get("/").text
-    location = post(client, "/mix", link=LINK).location
+    location = post(client, "/mix", text=LINK).location
     assert "accounts.spotify.com" in location and "show_dialog=true" in location
 
 
@@ -653,12 +662,12 @@ def test_certa_nao_busca_de_novo(client, fake):
 
 
 @pytest.mark.parametrize("link,error", [(LINK, RuntimeError("O YouTube não respondeu como esperado.")),
-                                        ("abc", None)])
+                                        ("https://evil.com", None)])
 def test_leitura_nova_que_falha_nao_oferece_o_mix_anterior(client, fake, link, error):
     login(client)
     assert "já foi lido" in client.get("/").text
     fake.read_error = error
-    assert "já foi lido" not in post(client, "/mix", link=link).text
+    assert "já foi lido" not in post(client, "/mix", text=link).text
     assert "já foi lido" not in client.get("/").text
 
 
@@ -671,7 +680,7 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
         if not reads:
             reads.append(None)
             first = new_client()
-            post(first, "/mix", link=LINK)
+            post(first, "/mix", text=LINK)
             if already == "done":
                 confirm(first)
             reads.append(web.STATE["job"])
@@ -679,7 +688,7 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
 
     spotify.save_refresh("salvo", web.TOKEN_FILE)
     monkeypatch.setattr(web, "read_mix", read_mix)
-    assert post(client, "/mix", link=LINK).location == "/review"
+    assert post(client, "/mix", text=LINK).location == "/review"
     assert web.STATE["job"] is reads[1]  # o mix da primeira aba não é trocado
     page = client.get("/review").text
     if already == "nada":
@@ -697,7 +706,7 @@ def test_sair_durante_a_renovacao_apaga_o_login(client, fake, monkeypatch):
         return "renovado", "novo"
 
     monkeypatch.setattr(spotify, "refresh", refresh)
-    renewing = threading.Thread(target=lambda: post(new_client(), "/mix", link=LINK), daemon=True)
+    renewing = threading.Thread(target=lambda: post(new_client(), "/mix", text=LINK), daemon=True)
     renewing.start()
     assert entered.wait(5)
     leaving = threading.Thread(target=lambda: post(new_client(), "/logout"), daemon=True)
@@ -713,7 +722,7 @@ def test_sair_durante_a_renovacao_apaga_o_login(client, fake, monkeypatch):
 def test_outro_erro_ao_renovar_nao_apaga_o_login(client, fake, status):
     spotify.save_refresh("bom", web.TOKEN_FILE)
     fake.refresh_error = spotify.SpotifyError(f"O Spotify respondeu com erro {status}.", status)
-    post(client, "/mix", link=LINK)
+    post(client, "/mix", text=LINK)
     assert web.TOKEN_FILE.exists()
 
 
@@ -743,7 +752,7 @@ def test_janela_do_atalho_so_fica_aberta_em_erro():
 def test_mix_personalizado_avisa(client, fake):
     login(client)
     link = "https://www.youtube.com/watch?v=QjDuJfygyTk&list=RDGMEMwszhvUZfropUEAqlbVQgiA"
-    post(client, "/mix", link=link)
+    post(client, "/mix", text=link)
     html = client.get("/review", headers={"Host": "127.0.0.1:8888"}).get_data(as_text=True)
     assert "montado para a sua conta" in html
 
@@ -812,7 +821,7 @@ def test_get_nunca_cria(client, fake):
     login(client)
     for url in ["/review", "/review", "/", "/progress", "/review"]:
         client.get(url)
-    post(client, "/mix", link=LINK)
+    post(client, "/mix", text=LINK)
     client.get("/review")
     assert not (fake.created or fake.added or fake.covers or fake.downloads)
 
@@ -893,15 +902,17 @@ def send(client, **data):
     return client.get("/review").text
 
 
-def test_tela_mostra_origem_e_destino(client):
+def test_tela_tem_um_campo_e_um_botao(client):
     html = client.get("/").text
-    assert "Origem" in html and "Destino" in html and "em breve" in html
-    assert 'name="lista"' in html and 'name="link"' in html
+    form = re.search(r'<form method="post" action="/mix".*?</form>', html, re.S)[0]
+    assert re.findall(r'<(?:input|textarea|select)[^>]* name="(\w+)"', form) == ["csrf", "text"]
+    assert form.count("<button") == 1 and 'type="radio"' not in html and "Destino" not in html
+    assert "playlist do YouTube" in html and "uma música por linha" in html and "nome de uma música" in html
 
 
 def test_playlist_usa_nome_capa_e_aviso(client, fake, playlist):
     playlist["note"] = "82 ficaram de fora."
-    preview = send(client, link=PL)
+    preview = send(client, text=PL)
     assert 'value="Forró bom"' in preview and "82 ficaram de fora" in preview and not fake.created
     assert "Na playlist:" in preview and "No mix:" not in preview
     html = confirm(client, preview).text
@@ -911,43 +922,75 @@ def test_playlist_usa_nome_capa_e_aviso(client, fake, playlist):
 
 
 def test_mesma_playlist_nao_duplica_e_outra_origem_le_de_novo(client, fake, playlist):
-    confirm(client, send(client, link=PL))
-    assert "playlist/abc" in send(client, link=PL + "&si=x")
+    confirm(client, send(client, text=PL))
+    assert "playlist/abc" in send(client, text=PL + "&si=x")
     assert len(fake.created) == 1
-    assert "playlist/abc" not in send(client, link=LINK)
+    assert "playlist/abc" not in send(client, text=LINK)
 
 
 def test_lista_de_texto(client, fake):
-    preview = send(client, lista="Cavalo de Pau - Timidez\nFalamansa - Xote <b>\nSumida")
+    preview = send(client, text="Cavalo de Pau - Timidez\nFalamansa - Xote <b>\nSumida")
     assert 'value="Minha lista"' in preview and checked(preview) == ["0", "1"]
     assert "0:00" not in preview and "Na lista:" in preview
     assert "placeholder.gif" not in preview and 'src="data:image/gif' in preview
     html = confirm(client, preview).text
     assert fake.created == [("renovado", "Minha lista", ["uri:timidez", "uri:xote"])]
     assert not fake.downloads and not fake.covers and "0:00" not in html and "capa" not in web.STATE.get("notice", "")
-    assert "playlist/abc" in send(client, lista="1. Cavalo de Pau - Timidez\n\nFalamansa - Xote <b>\nSumida")
+    assert "playlist/abc" in send(client, text="1. Cavalo de Pau - Timidez\n\nFalamansa - Xote <b>\nSumida")
     assert len(fake.created) == 1
 
 
 def test_lista_na_ordem_invertida(client, fake):
-    preview = send(client, lista="Timidez - Cavalo de Pau")
+    preview = send(client, text="Timidez - Cavalo de Pau\nSumida")
     assert checked(preview) == ["0"] and "Na lista: Timidez · Cavalo de Pau" in preview
 
 
 def test_linha_sem_artista_vai_para_conferir(client, fake):
-    preview = send(client, lista="Timidez")
+    preview = send(client, text="Timidez\nSumida")
     assert checked(preview) == [] and "Conferir (1)" in preview
 
 
-def test_lista_vazia_avisa(client, fake):
-    assert "pelo menos uma música" in post(client, "/mix", lista="  \n ").text
+def test_campo_vazio_avisa(client, fake):
+    assert "Cole um link, uma lista" in post(client, "/mix", text="  \n ").text
 
 
-def test_cada_origem_tem_seu_botao_mesmo_sem_javascript(client):
-    html = client.get("/").text
-    for form, field in [("paste", "link"), ("text", "lista")]:
-        inside = re.search(rf'<form method="post" action="/mix" id="{form}".*?</form>', html, re.S)[0]
-        assert f'name="{field}"' in inside and 'name="csrf"' in inside and f'<button form="{form}"' in html
+@pytest.mark.parametrize("text", [
+    "https://open.spotify.com/playlist/37i9dQ", "open.spotify.com/playlist/37i9dQ", "https://evil.com/?list=" + "RD" + "a" * 11,
+    "youtube.com", "www.exemplo.xyz", "https://youtu.be/ctETsCsIRgk", "https://[youtube.com", "HTTPS://EXEMPLO.COM"])
+def test_link_que_nao_serve_avisa_e_nunca_vira_texto(client, fake, text):
+    html = post(client, "/mix", text=text).text
+    assert "Não consigo usar esse link" in html and not fake.names and "job" not in web.STATE
+
+
+@pytest.mark.parametrize("text", [f"olha {LINK}", f"Falamansa - Xote\n{LINK}", f"{LINK}\n{LINK}"])
+def test_link_misturado_com_texto_avisa(client, fake, text):
+    assert "Cole só o link" in post(client, "/mix", text=text).text
+    assert not fake.names and "job" not in web.STATE
+
+
+@pytest.mark.parametrize("text", ["Timidez", " Cavalo de Pau - Timidez \r\n\r\n", "will.i.am", "Dr.Dre/Snoop", "AC/DC", "R.E.M."])
+def test_uma_linha_de_texto_vira_o_mix_da_musica(client, fake, text):
+    preview = send(client, text=text)
+    assert fake.names == [text.strip()] and fake.mixes == ["ctETsCsIRgk"]
+    assert "Mix a partir de «Timidez – Cavalo de Pau»" in preview and 'value="Mix: Timidez"' in preview
+    assert "No mix:" in preview and checked(preview) == ["0", "3"] and not fake.created
+    assert "Mix a partir de" in confirm(client, preview).text
+
+
+def test_mesmo_nome_nao_duplica(client, fake):
+    confirm(client, send(client, text="Timidez"))
+    assert "playlist/abc" in send(client, text="  timidez ")
+    assert len(fake.created) == 1 and len(fake.names) == 1
+
+
+def test_nome_que_nao_existe_avisa(client, fake):
+    fake.name_error = RuntimeError("Não encontrei essa música.")
+    assert "Não encontrei essa música." in post(client, "/mix", text="zzz").text
+
+
+def test_link_sem_https_e_com_espacos(client, fake):
+    assert 'value="Mix: Timidez"' in send(client, text=f" {LINK.removeprefix('https://')}\r\n")
+    assert not fake.names
 
 
 def test_paginas_nao_pedem_nada_de_fora(client):

@@ -1,5 +1,5 @@
 {% macro song(track, source=None) -%}
-<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}{% if source and source.seconds %} · YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% elif track.seconds %} · {{ track.seconds | mss }}{% endif %}</span></span>
+<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}{% if source and source.seconds and (source.seconds - track.seconds) | abs > 5 %} · YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% elif track.seconds %} · {{ track.seconds | mss }}{% endif %}</span></span>
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
@@ -12,7 +12,7 @@
     <li class="check">
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}>
         {{ thumb(number, r.candidates[0].image) }}
-        <span>{{ song(r.candidates[0], r.source) }}<span class="meta">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
     </li>
   {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
@@ -36,10 +36,11 @@
 {% endmacro %}
 
 {% macro missing(items) %}
+  {% if items %}
   <h2>Não encontradas ({{ items | length }})</h2>
   <ul class="songs">
   {% for number, r in items %}<li><span class="num">{{ number + 1 }}</span>{{ thumb(number) }}{{ song(r.source) }}</li>
-  {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
   </ul>
+  {% endif %}
 {% endmacro %}

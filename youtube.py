@@ -7,8 +7,14 @@ from ytmusicapi import YTMusic
 from matching import LIMIT, Track
 
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+# com http, www ou barra depois do domínio; sem isso, só finais comuns ("will.i.am" é artista)
+LINK = re.compile(r"(?i:\S*://\S*|www\.\S+|(?:[\w-]+\.)+(?:com|br|net|org|be)(?:[/?:#]\S*)?)|(?:[\w-]+\.)+[a-z]{2,}/\S+")
 NO_PLAYLIST = ("Não consegui ler essa playlist. Confira se ela existe, tem músicas e é pública "
                "ou não listada.")
+
+
+def has_link(text):
+    return any(LINK.fullmatch(word) for word in text.split())
 
 
 def personal(url):
@@ -42,7 +48,8 @@ def video_id(url):
     video = params.get("v", [""])[0]
     if params and personal(url) and re.fullmatch(r"[\w-]{11}", video):
         return video  # usa o mix da música que está tocando
-    raise ValueError("Cole o link de um mix (list=RD...) ou de uma playlist (list=PL...) do YouTube.")
+    raise ValueError("Não consigo usar esse link. Cole o link de um mix ou de uma playlist do YouTube, "
+                     "ou escreva o nome de uma música.")
 
 
 def seconds(length):
@@ -63,6 +70,19 @@ def read_mix(video_id, client=None):
     if not tracks:
         raise RuntimeError("O YouTube não respondeu como esperado.")
     return tracks
+
+
+def find_song(text, client=None):
+    """(id do vídeo, título, artistas) do primeiro resultado da busca pelo nome."""
+    try:
+        client = client or YTMusic()
+        songs = [(s["videoId"], s["title"], [a["name"] for a in s.get("artists") or []])
+                 for s in client.search(text, filter="songs") if re.fullmatch(r"[\w-]{11}", s.get("videoId") or "")]
+    except Exception as error:
+        raise RuntimeError("O YouTube não respondeu como esperado.") from error
+    if not songs:
+        raise RuntimeError("Não encontrei essa música. Confira o nome ou cole um link.")
+    return songs[0]
 
 
 def read_playlist(playlist_id, client=None):

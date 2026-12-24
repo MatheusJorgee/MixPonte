@@ -1,6 +1,6 @@
 # MixPonte (nome provisório)
 
-Página local que cria uma playlist privada no Spotify a partir de um mix do YouTube, de uma playlist do YouTube ou de uma lista de músicas em texto. Nada é criado antes de você conferir e confirmar.
+Página local que cria uma playlist privada no Spotify a partir de um mix do YouTube, de uma playlist do YouTube, de uma lista de músicas em texto ou do nome de uma música. Nada é criado antes de você conferir e confirmar.
 
 ## Preparar
 
@@ -19,13 +19,14 @@ Página local que cria uma playlist privada no Spotify a partir de um mix do You
 
 Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
 
-Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`) e escolha a origem (o destino, por enquanto, é só o Spotify):
+Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`). Há um campo só; o app entende sozinho o que você colou:
 
-- **Mix** do YouTube ou YouTube Music (`list=RD...`, até 50 músicas).
-- **Playlist** comum ou álbum (`list=PL...` ou `OLAK5uy_...`), pública ou não listada. Entram até 100 músicas; o app avisa quando corta.
-- **Lista de texto**: uma música por linha, `Artista - Música` (até 100). Linha sem artista vai para "Conferir".
+- **Link de mix** do YouTube ou YouTube Music (`list=RD...`, até 50 músicas).
+- **Link de playlist** ou álbum (`list=PL...` ou `OLAK5uy_...`), pública ou não listada. Entram até 100 músicas; o app avisa quando corta.
+- **Várias linhas**: lista com uma música por linha, `Artista - Música` (até 100). Linha sem artista vai para "Conferir".
+- **Uma linha de texto**: nome de música ou de artista. O app usa o primeiro resultado do YouTube Music, carrega o mix dessa música e mostra na prévia qual foi ("Mix a partir de «Título – Artista»").
 
-Colar o link já busca as músicas. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
+Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e colar um link de mix ou playlist já inicia a busca. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
 
 Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
 

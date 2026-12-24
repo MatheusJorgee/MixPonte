@@ -1,7 +1,7 @@
 import pytest
 
 from matching import Track
-from youtube import personal, playlist_id, read_mix, read_playlist, video_id
+from youtube import find_song, personal, playlist_id, read_mix, read_playlist, video_id
 
 
 def test_links_validos():
@@ -22,7 +22,7 @@ def test_mix_personalizado_usa_o_video(lista):
     "https://youtube.com/playlist?list=RDMM",
     "https://evil.com/playlist?list=RDctETsCsIRgk", "https://[youtube.com"])
 def test_links_invalidos(u):
-    with pytest.raises(ValueError, match="Cole o link"):
+    with pytest.raises(ValueError, match="Não consigo usar esse link"):
         video_id(u)
 
 
@@ -114,3 +114,35 @@ def test_capa_so_com_id_de_video_valido():
 def test_playlist_vazia_privada_ou_inexistente(client):
     with pytest.raises(RuntimeError, match="Não consegui ler essa playlist"):
         read_playlist("PLx", client)
+
+
+class Search:
+    def __init__(self, found):
+        self.found = found
+
+    def search(self, query, **kw):
+        self.call = query, kw
+        return self.found
+
+
+SONG = {"videoId": "ctETsCsIRgk", "title": "Timidez", "artists": [{"name": "Cavalo de Pau"}]}
+
+
+def test_nome_usa_o_primeiro_resultado_que_da_para_tocar():
+    client = Search([{**SONG, "videoId": None}, SONG, {**SONG, "title": "Outra"}])
+    assert find_song("timidez", client) == ("ctETsCsIRgk", "Timidez", ["Cavalo de Pau"])
+    assert client.call == ("timidez", {"filter": "songs"})
+
+
+def test_nome_sem_artista_no_resultado():
+    assert find_song("x", Search([{**SONG, "artists": None}])) == ("ctETsCsIRgk", "Timidez", [])
+
+
+def test_nome_sem_resultado():
+    with pytest.raises(RuntimeError, match="Não encontrei essa música"):
+        find_song("x", Search([]))
+
+
+def test_nome_com_erro_da_biblioteca():
+    with pytest.raises(RuntimeError, match="O YouTube não respondeu como esperado."):
+        find_song("x", object())
