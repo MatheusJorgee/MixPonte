@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "chat.html" import me, mark %}
+{% block title %}Procurando{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="0;url=/review?buscar=1"></noscript>{% endblock %}
+{% block main %}
+{{ me(said) }}
+<div class="bot busy">{{ mark() }}
+  <h1 class="say" role="status">Li {{ total }} música{{ "" if total == 1 else "s" }}. Procurando no Spotify…</h1>
+  <progress id="bar" max="{{ total }}" value="0" aria-label="Busca das músicas"></progress>
+  <p class="meta"><span id="count">0</span> de {{ total }}</p>
+  <noscript><p>A busca pode levar um minuto. Se a página não mudar, <a href="/review?buscar=1">continue por aqui</a>.</p></noscript>
+  <ul class="live" id="live"></ul>
+</div>
+<script>
+// quem busca é /review?buscar=1; esta página fica à vista até a prévia chegar
+(() => {
+  const live = document.getElementById("live"), bar = document.getElementById("bar"), count = document.getElementById("count");
+  let seen = 0, asking = false;
+  async function follow() {
+    if (asking) return;
+    asking = true;
+    try {
+      const now = await (await fetch(`/progress?desde=${seen}`)).json();
+      if (now.total) {
+        now.titles.slice(-6).forEach((title, i) => {
+          const row = document.createElement("li"), art = document.createElement("span"), name = document.createElement("span");
+          art.className = "thumb";
+          art.style.setProperty("--h", (seen + i) * 67 % 360);
+          name.textContent = title;
+          row.style.animationDelay = `${i * 50}ms`;
+          row.append(art, name);
+          live.append(row);
+        });
+        while (live.children.length > 6) live.firstChild.remove();
+        seen = Math.max(seen, now.current);
+        bar.value = now.current - 1;
+        count.textContent = now.current;
+      }
+    } catch {} // sem resposta: fica o que já está na tela
+    asking = false;
+  }
+  function start() {
+    location.replace("/review?buscar=1");
+    follow();
+    setInterval(follow, 300);
+  }
+  addEventListener("load", () => setTimeout(start)); // depois do load: a página já foi pintada
+})();
+</script>
+{% endblock %}

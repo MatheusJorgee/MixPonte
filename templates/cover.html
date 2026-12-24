@@ -1,7 +1,7 @@
 {# A própria capa é o botão de trocar; sem JavaScript fica o campo de arquivo comum. #}
 {% macro art(src) %}
 <div class="art">
-  <img class="cover" src="{{ src or 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }}" alt="{{ 'Capa da playlist' if src else 'Sem capa' }}" width="360" height="360" fetchpriority="high">
+  <img class="cover" src="{{ src or 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }}" alt="{{ 'Capa da playlist' if src else 'Sem capa' }}" width="360" height="360" decoding="async">
   <button type="button" class="over" hidden><span>Trocar capa</span></button>
 </div>
 <label class="sr" for="photo">Foto da capa</label>

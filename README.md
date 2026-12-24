@@ -39,6 +39,8 @@ No fim da prévia e do resultado dá para **baixar a lista original** inteira, n
 
 Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.
 
+O que o Spotify já respondeu fica guardado por 7 dias em `.buscas.json` (até 1000 buscas, só dados públicos das músicas, sem login), para uma música repetida aparecer na hora. Pode apagar o arquivo quando quiser.
+
 Se você já usava uma versão anterior, o Spotify vai pedir permissão de novo (agora inclui enviar a capa).
 
 ## Atalho na área de trabalho

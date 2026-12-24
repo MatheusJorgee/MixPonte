@@ -16,6 +16,7 @@ from werkzeug.serving import make_server
 
 import app as web
 import spotify
+from buscas import SearchCache
 from matching import Track, classify, read_list
 
 LINK = "https://youtube.com/playlist?list=RDctETsCsIRgk"
@@ -88,6 +89,13 @@ class Fake:
         if self.download_error:
             raise self.download_error
         return SimpleNamespace(status_code=200, content=JPEG)
+
+
+@pytest.fixture(autouse=True)
+def searches(monkeypatch, tmp_path):
+    """Nenhum teste usa as buscas guardadas de verdade."""
+    monkeypatch.setattr(web, "SEARCHES", SearchCache(tmp_path / ".buscas.json"), raising=False)
+    return web.SEARCHES
 
 
 @pytest.fixture
@@ -611,7 +619,8 @@ def test_arquivos_ficam_na_pasta_do_programa():
     assert 'APP_DIR / ".token.json"' in source and 'APP_DIR / ".resultados.jsonl"' in source
     assert 'APP_DIR / ".historico.json"' in source
     ignored = (folder / ".gitignore").read_text(encoding="utf-8").split()
-    assert {".token.json", ".resultados.jsonl", ".historico.json"} <= set(ignored)
+    assert 'APP_DIR / ".buscas.json"' in source
+    assert {".token.json", ".resultados.jsonl", ".historico.json", ".buscas.json"} <= set(ignored)
 
 
 def test_musica_do_mix_faz_parte_do_rotulo(client, fake):
@@ -1368,3 +1377,85 @@ def test_busca_de_novo_sem_o_canal(monkeypatch):
     monkeypatch.setattr(spotify, "search", search)
     result = web.find("token", Track("BRANDÃO85 - RAW", ["30PRAUM"], 175))
     assert queries[-1] == "RAW BRANDÃO85" and result["status"] == "certa"
+
+
+def restart(monkeypatch):
+    """O programa abre de novo: a memória some, o arquivo fica."""
+    monkeypatch.setattr(web, "SEARCHES", SearchCache(web.SEARCHES.path))
+    web.STATE.clear()
+
+
+def test_musica_repetida_nao_busca_de_novo(client, fake, monkeypatch):
+    first = checked(send(client, text=LINK))
+    restart(monkeypatch)
+    fake.queries.clear()
+    assert checked(send(client, text=LINK)) == first
+    assert fake.queries == ["Sumida Ninguem", "Sumida"]  # o que não foi achado continua sendo procurado
+    assert "token" not in web.SEARCHES.path.read_text(encoding="utf-8")
+
+
+def test_busca_a_mao_tambem_fica_guardada(client, fake, by_hand, monkeypatch):
+    login(client)
+    hand(client, mix_id(client.get("/review").text))
+    restart(monkeypatch)
+    fake.queries.clear()
+    assert [t.uri for t in web.search("token", "Outro  NOME")] == [t.uri for t in HITS] and not fake.queries
+
+
+def test_erro_no_meio_guarda_o_que_ja_achou(client, fake, monkeypatch):
+    def search(token, query):
+        if query.startswith("Sumida"):
+            raise spotify.SpotifyError("O Spotify pediu uma pausa longa.", 429)
+        return fake.search(token, query)
+
+    monkeypatch.setattr(spotify, "search", search)
+    assert "pausa longa" in send(client, text=LINK)
+    assert SearchCache(web.SEARCHES.path).get("Timidez Cavalo de Pau")
+
+
+def test_buscas_que_nao_dao_para_gravar_nao_impedem_a_playlist(client, fake, monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "SEARCHES", SearchCache(tmp_path))  # é uma pasta
+    assert "playlist/abc" in done(client)[0]
+
+
+NAVIGATE = {"Sec-Fetch-Dest": "document"}
+
+
+def test_navegador_recebe_a_conversa_antes_da_busca(client, fake):
+    login(client)
+    page = client.get("/review", headers=NAVIGATE).text
+    assert LINK in page and "Procurando no Spotify" in page and not fake.queries
+    assert re.search(r'<noscript><meta http-equiv="refresh" content="0;url=/review\?buscar=1">', page)
+    preview = client.get("/review?buscar=1", headers=NAVIGATE).text
+    assert checked(preview) == ["0", "3"] and LINK in preview
+    assert "Criar playlist privada" in client.get("/review", headers=NAVIGATE).text  # já buscou: direto na prévia
+    assert LINK in confirm(client, preview).text and len(fake.created) == 1
+
+
+def test_mensagem_mandada_e_escapada(client, fake):
+    assert "Falamansa - Xote &lt;b&gt;" in send(client, text="Falamansa - Xote <b>\nSumida")
+
+
+def test_musicas_so_entram_em_cena_na_primeira_vez(client, fake):
+    login(client)
+    first, again = client.get("/review").text, client.get("/review").text
+    assert 'class="fresh"' in first and 'class="fresh"' not in again
+    assert 'class="fresh"' in confirm(client, first).text and 'class="fresh"' not in client.get("/review").text
+
+
+@pytest.mark.parametrize("since,titles", [("0", ["Timidez", "Naquela Mesa"]), ("1", ["Naquela Mesa"]), ("9", []),
+                                          ("-1", ["Timidez", "Naquela Mesa"])])
+def test_progresso_diz_as_musicas_uma_a_uma(client, fake, since, titles):
+    post(client, "/mix", text=LINK)
+    web.STATE["job"]["progress"] = {"current": 2, "total": 4, "title": "Naquela Mesa"}
+    assert client.get(f"/progress?desde={since}").json["titles"] == titles
+    assert "titles" not in client.get("/progress").json and "titles" not in client.get("/progress?desde=x").json
+
+
+def test_titulo_da_pagina_inicial_vem_completo_sem_javascript(client):
+    title = re.search(r"<h1.*?</h1>", client.get("/").text, re.S)[0]
+    assert title.count("Leve suas músicas para o Spotify") == 2 and 'aria-hidden="true"' in title
+
+
+def test_sem_nome_nem_material_de_outra_marca(client):
+    assert "suno" not in client.get("/").text.lower()

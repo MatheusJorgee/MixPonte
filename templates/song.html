@@ -3,13 +3,13 @@
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
-{% if image %}<img class="thumb" src="{{ image }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>{% endif %}
+{% if image %}<img class="thumb" src="{{ image }}" alt="" width="40" height="40" loading="lazy" decoding="async">{% else %}<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>{% endif %}
 {%- endmacro %}
 
 {% macro certain(items, picked) %}
   <ul class="songs">
   {% for number, r in items %}
-    <li class="check">
+    <li class="check" style="--i:{{ [loop.index, 12] | min }}">
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}>
         {{ thumb(number, r.candidates[0].image) }}
         <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
@@ -43,6 +43,18 @@ document.addEventListener("keydown", event => {
   if (event.key !== "Enter" || event.isComposing || !event.target.matches(".hand input")) return;
   event.preventDefault();
   if (!event.repeat) event.target.parentElement.querySelector("button").click();
+});
+// criar pode levar alguns segundos: o botão mostra que está andando
+const create = document.querySelector(".go button");
+document.getElementById("create")?.addEventListener("submit", event => {
+  if (event.submitter !== create) return;
+  create.classList.add("busy");
+  create.textContent = "Criando a playlist…";
+});
+addEventListener("pageshow", event => {
+  if (!event.persisted || !create) return;
+  create.classList.remove("busy");
+  create.textContent = "Criar playlist privada";
 });
 </script>
 {% endmacro %}

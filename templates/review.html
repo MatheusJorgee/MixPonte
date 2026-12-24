@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% from "song.html" import certain, doubtful, missing, hand_script, downloads with context %}
 {% from "cover.html" import art, script %}
+{% from "chat.html" import me, mark %}
 {% block title %}Prévia{% endblock %}
 {% block main %}
+{{ me(said) }}
+<div{% if fresh %} class="fresh"{% endif %}>
+<div class="bot">{{ mark() }}
+<h1>Achei {{ groups.certa | length }} de {{ total }} com certeza. Nada foi criado ainda.</h1>
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="mix" value="{{ mix }}">
 
-  <div class="head">
+  <div class="head lonely">
     <div class="art-cell">{{ art(cover) }}</div>
-    <h1>Nada foi criado ainda · {{ groups.certa | length }} certas de {{ total }}</h1>
     <div class="name">
       <label class="sr" for="name">Nome da playlist</label>
       <input type="text" id="name" name="name" value="{{ name }}" placeholder="{{ default_name }}" maxlength="100">
@@ -35,5 +39,7 @@
 
   <div class="go"><button data-wait>Criar playlist privada</button></div>
 </form>
+</div>
+</div>
 {{ script() }}{{ hand_script() }}
 {% endblock %}

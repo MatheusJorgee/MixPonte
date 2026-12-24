@@ -21,6 +21,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler
 
 import spotify
+from buscas import SearchCache
 from matching import Track, classify, clean, read_list, write_list
 from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
@@ -30,6 +31,7 @@ APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o pro
 TOKEN_FILE = APP_DIR / ".token.json"
 LOG_FILE = APP_DIR / ".resultados.jsonl"
 HISTORY_FILE = APP_DIR / ".historico.json"  # um JSON por linha; só cresce, e uma linha estragada não leva as outras
+SEARCHES = SearchCache(APP_DIR / ".buscas.json")  # só músicas públicas: nada de token ou conta
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
@@ -222,7 +224,7 @@ def mix():
         if current and current["source"] == source and (current is not before or created(current)):
             return reuse(current)
         STATE["job"] = {"id": secrets.token_urlsafe(8), "source": source, "title": title[:100], "tracks": tracks,
-                        "video": video, "note": note, "personal": kind == "mix" and personal(text)}
+                        "video": video, "note": note, "said": text[:600], "personal": kind == "mix" and personal(text)}
     finally:
         CREATE_LOCK.release()
     return redirect("/review" if current_token() else authorize_url())
@@ -239,6 +241,22 @@ def callback():
         return back("Não foi possível confirmar o login. Cole o link ou a lista e tente de novo.")
     keep_login(*spotify.get_token(client_id(), REDIRECT_URI, code, verifier))
     return redirect("/review")
+
+
+def search(token, query):
+    """Busca no Spotify, ou o que já se sabe dela."""
+    hits = SEARCHES.get(query)
+    if hits is None:
+        hits = spotify.search(token, query)
+        SEARCHES.put(query, hits)
+    return hits
+
+
+def save_searches():
+    try:
+        SEARCHES.save()
+    except OSError:
+        app.logger.warning("Não foi possível guardar as buscas")
 
 
 def find(token, track, invertible=False):
@@ -278,19 +296,20 @@ def find_all(token, job):
             return results
     finally:
         job.pop("progress", None)
+        save_searches()  # também depois de um erro: a nova tentativa não repete o que já achou
 
 
 def match(token, track):
     cleaned = clean(track)
     title = cleaned.title or track.title
-    found = spotify.search(token, " ".join([title, *cleaned.artists[:1]]))
+    found = search(token, " ".join([title, *cleaned.artists[:1]]))
     status, candidates = classify(track, found)
     if status != "certa" and cleaned.artists:
-        union = {c.uri: c for c in found + spotify.search(token, title)}
+        union = {c.uri: c for c in found + search(token, title)}
         status, candidates = classify(track, list(union.values()))
     parts = title.split(" - ")
     if status != "certa" and len(parts) > 1:  # título com o artista e canal que não é o artista (selo)
-        union = {c.uri: c for c in candidates + spotify.search(token, " ".join(reversed(parts)))}
+        union = {c.uri: c for c in candidates + search(token, " ".join(reversed(parts)))}
         status, candidates = classify(track, list(union.values()))
     return {"source": track, "status": status, "candidates": candidates}
 
@@ -363,10 +382,10 @@ def thumbnail(video):
 def labels(job):
     """Como a tela chama a origem de cada música."""
     return {"origin": {"mix": "No mix", "nome": "No mix", "playlist": "Na playlist", "lista": "Na lista"}[job["source"][0]],
-            "note": job["note"]}
+            "note": job["note"], "said": job["said"]}
 
 
-def show_done(job):
+def show_done(job, fresh=False):
     done = job["done"]
     groups = grouped(job["results"])
     entered = {}  # o que está na playlist, na ordem do mix
@@ -381,7 +400,7 @@ def show_done(job):
     form = job.get("add_form")  # depois de uma busca à mão, as escolhas voltam como estavam
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
                            picked=form.getlist("certa") if form else [], choices=form or {},
-                           entered=list(entered.values()), total=len(job["tracks"]),
+                           entered=list(entered.values()), fresh=fresh, total=len(job["tracks"]),
                            cover=cover_src(job, done.get("cover")),
                            personal=job["personal"], notice=STATE.pop("notice", None), **labels(job))
 
@@ -398,7 +417,11 @@ def review():
     token = current_token()
     if not token:
         return ask_login()
-    if "results" not in job:
+    fresh = "results" not in job
+    if fresh and request.headers.get("Sec-Fetch-Dest") == "document" and "buscar" not in request.args:
+        # o navegador mostra a conversa na hora; é ela que pede a busca e acompanha o progresso
+        return render_template("wait.html", total=len(job["tracks"]), logged=logged(), **labels(job))
+    if fresh:
         # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
         results = find_all(token, job)
         if STATE.get("job") is not job:  # outro mix foi colado durante a busca
@@ -413,16 +436,21 @@ def review():
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
     return render_template("review.html", groups=groups, mix=job["id"], logged=logged(),
                            picked=picked, choices=form or {}, total=len(job["tracks"]),
-                           name=job.get("name") or job["title"], default_name=job["title"],
+                           fresh=fresh, name=job.get("name") or job["title"], default_name=job["title"],
                            cover=cover_src(job, job.get("cover")), personal=job["personal"], notice=notice,
                            **labels(job))
 
 
 @app.get("/progress")
 def progress():
-    """Só leitura: em que música a busca de GET /review está; {} quando não há busca."""
+    """Só leitura: em que música a busca de GET /review está; {} quando não há busca.
+
+    Com ?desde=N vêm também os títulos da N-ésima em diante, até a atual."""
     job = STATE.get("job", {})
     found = {} if "stale" in job else job.get("progress", {})
+    since = request.args.get("desde", type=int)
+    if found and since is not None:
+        found = {**found, "titles": [t.title for t in job["tracks"][max(0, since):found["current"]]]}
     return found, {"Cache-Control": "no-store"}
 
 
@@ -530,7 +558,8 @@ def search_by_hand():
     if not token:
         return ask_login()
     try:
-        hits = spotify.search(token, text)[:MAX_HITS]
+        hits = search(token, text)[:MAX_HITS]
+        save_searches()
     except spotify.SpotifyError as error:
         if error.status == 401:
             raise
@@ -568,7 +597,7 @@ def create_once(job, picks, name, jpeg):
                 job.update(error=error, failures=failures + 1, failed=True)
             raise
         put_cover(job, jpeg)
-    return show_done(job)
+    return show_done(job, fresh=True)
 
 
 def make_playlist(token, uris, name):
