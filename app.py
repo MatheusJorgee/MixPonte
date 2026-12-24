@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+import socket
 import threading
 import time
 from datetime import datetime
@@ -115,9 +116,7 @@ def current_token():
             return None
         try:
             access, refresh_token = spotify.refresh(client_id(), saved)
-        except spotify.SpotifyError as error:
-            if error.status not in (400, 401):  # falta de rede não apaga o login
-                raise
+        except spotify.InvalidGrant:  # qualquer outro erro mantém o login salvo
             spotify.forget_refresh(TOKEN_FILE)
             return None
         keep_login(access, refresh_token)
@@ -150,6 +149,15 @@ def index():
     return page()
 
 
+def created(job):
+    return "done" in job or "failed" in job  # já criou, ou pode ter criado
+
+
+def reuse(job):
+    job.pop("stale", None)
+    return redirect("/review")
+
+
 @app.post("/mix")
 def mix():
     if not client_id():
@@ -160,16 +168,18 @@ def mix():
         video = video_id(request.form.get("link", ""))
     except ValueError as error:
         return page(notice=str(error))
-    old = STATE.get("job")
-    if old and old["video"] == video and ("done" in old or "failed" in old):
-        old.pop("stale", None)  # já criou (ou pode ter criado): não repetir sozinho
-        return redirect("/review")
+    before = STATE.get("job")
+    if before and before["video"] == video and created(before):
+        return reuse(before)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
     tracks = read_mix(video)
     if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
         return page(notice=CREATING)
     try:
+        current = STATE.get("job")  # outra aba pode ter gravado ou criado este mix durante a leitura
+        if current and current["video"] == video and (current is not before or created(current)):
+            return reuse(current)
         STATE["job"] = {"id": secrets.token_urlsafe(8), "video": video, "tracks": tracks}
     finally:
         CREATE_LOCK.release()
@@ -425,13 +435,31 @@ def logout():
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
     try:
-        spotify.forget_refresh(TOKEN_FILE)
+        with TOKEN_LOCK:  # uma renovação em andamento regravaria o arquivo depois de apagado
+            spotify.forget_refresh(TOKEN_FILE)
+            STATE.clear()
+            STATE["switch"] = True
     except OSError:
         return page(notice="Não foi possível apagar o login salvo (.token.json). Apague o arquivo à mão.")
-    STATE.clear()
-    STATE["switch"] = True
     return back("Você saiu do Spotify neste computador.")
 
 
-if __name__ == "__main__":
+def already_running(port=8888):
+    """No Windows um segundo servidor sobe na mesma porta sem erro: é preciso perguntar antes."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def main():
+    # shortcut: dois cliques no mesmo segundo ainda passam; usar trava do sistema se acontecer
+    if already_running():
+        print("O MixPonte já está aberto em http://127.0.0.1:8888")
+        return
     app.run(host="127.0.0.1", port=8888, debug=False)
+
+
+if __name__ == "__main__":
+    main()

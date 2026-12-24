@@ -2,6 +2,7 @@ import functools
 import io
 import re
 import json
+import socket
 import threading
 import time
 from pathlib import Path
@@ -514,7 +515,7 @@ def test_login_salvo_que_nao_serve_pede_login(client, fake, content):
 
 def test_login_revogado_pede_login(client, fake):
     spotify.save_refresh("velho", web.TOKEN_FILE)
-    fake.refresh_error = spotify.SpotifyError("erro 400", 401)
+    fake.refresh_error = spotify.InvalidGrant("erro 400", 401)
     response = post(client, "/mix", link=LINK)
     assert "accounts.spotify.com" in response.location and not web.TOKEN_FILE.exists()
 
@@ -635,3 +636,79 @@ def test_leitura_nova_que_falha_nao_oferece_o_mix_anterior(client, fake, link, e
     fake.read_error = error
     assert "mix já lido" not in post(client, "/mix", link=link).text
     assert "mix já lido" not in client.get("/").text
+
+
+@pytest.mark.parametrize("already", ["nada", "done"])
+def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, already):
+    """A segunda aba termina de ler depois que a primeira já gravou (e talvez criou) o mix."""
+    reads = []
+
+    def read_mix(video):
+        if not reads:
+            reads.append(None)
+            first = new_client()
+            post(first, "/mix", link=LINK)
+            if already == "done":
+                first.get("/review")
+            reads.append(web.STATE["job"])
+        return MIX
+
+    spotify.save_refresh("salvo", web.TOKEN_FILE)
+    monkeypatch.setattr(web, "read_mix", read_mix)
+    assert post(client, "/mix", link=LINK).location == "/review"
+    assert web.STATE["job"] is reads[1]  # o mix da primeira aba não é trocado
+    client.get("/review")
+    assert len(fake.created) == 1
+
+
+def test_sair_durante_a_renovacao_apaga_o_login(client, fake, monkeypatch):
+    spotify.save_refresh("salvo", web.TOKEN_FILE)
+    entered, go = threading.Event(), threading.Event()
+
+    def refresh(client_id, token):
+        entered.set()
+        assert go.wait(5)
+        return "renovado", "novo"
+
+    monkeypatch.setattr(spotify, "refresh", refresh)
+    renewing = threading.Thread(target=lambda: post(new_client(), "/mix", link=LINK), daemon=True)
+    renewing.start()
+    assert entered.wait(5)
+    leaving = threading.Thread(target=lambda: post(new_client(), "/logout"), daemon=True)
+    leaving.start()
+    leaving.join(0.3)
+    go.set()
+    renewing.join(5)
+    leaving.join(5)
+    assert not web.TOKEN_FILE.exists() and "token" not in web.STATE
+
+
+@pytest.mark.parametrize("status", [400, 401])
+def test_outro_erro_ao_renovar_nao_apaga_o_login(client, fake, status):
+    spotify.save_refresh("bom", web.TOKEN_FILE)
+    fake.refresh_error = spotify.SpotifyError(f"O Spotify respondeu com erro {status}.", status)
+    post(client, "/mix", link=LINK)
+    assert web.TOKEN_FILE.exists()
+
+
+def test_percebe_que_ja_esta_aberto():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        port = server.getsockname()[1]
+        assert not web.already_running(port)
+        server.listen()
+        assert web.already_running(port)
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_nao_sobe_um_segundo_servidor(monkeypatch, running):
+    runs = []
+    monkeypatch.setattr(web, "already_running", lambda port=8888: running)
+    monkeypatch.setattr(web.app, "run", lambda **kw: runs.append(kw))
+    web.main()
+    assert len(runs) == (0 if running else 1)
+
+
+def test_janela_do_atalho_so_fica_aberta_em_erro():
+    bat = (Path(web.__file__).parent / "MixPonte.bat").read_text()
+    assert "if errorlevel 1 pause" in bat and "start http://127.0.0.1:8888" in bat

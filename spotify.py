@@ -24,6 +24,10 @@ class SpotifyError(Exception):
         self.status = status
 
 
+class InvalidGrant(SpotifyError):
+    """O login salvo expirou ou foi revogado."""
+
+
 class PartialError(SpotifyError):
     """A playlist existe, mas nem todas as músicas entraram."""
 
@@ -60,7 +64,7 @@ def _call(method, url, empty=False, **kw):
         if status == 400:
             try:
                 if response.json().get("error") == "invalid_grant":  # login salvo expirado ou revogado
-                    status = 401
+                    raise InvalidGrant("O login no Spotify expirou ou foi revogado.", 401)
             except (ValueError, AttributeError):
                 pass
         if not 200 <= status < 300:

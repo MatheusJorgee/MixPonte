@@ -198,6 +198,7 @@ def test_refresh_recusado(http, body, status):
     with pytest.raises(spotify.SpotifyError) as e:
         spotify.refresh("cid", "r1")
     assert e.value.status == status and "r1" not in str(e.value)
+    assert isinstance(e.value, spotify.InvalidGrant) == (status == 401)
 
 
 def test_token_salvo_lido_e_esquecido(tmp_path):
