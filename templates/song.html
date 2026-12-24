@@ -2,14 +2,18 @@
 <span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }} · {% if source %}YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% else %}{{ track.seconds | mss }}{% endif %}</span></span>
 {%- endmacro %}
 
+{% macro thumb(number) -%}
+<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>
+{%- endmacro %}
+
 {% macro certain(items, checked) %}
-  <ul>
+  <ul class="songs">
   {% for number, r in items %}
-    <li>
+    <li class="check">
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if checked %} checked{% endif %}>
         <span>{{ song(r.candidates[0], r.source) }}<span class="meta">No mix: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
     </li>
-  {% else %}<li>Nenhuma música neste grupo.</li>
+  {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
   </ul>
 {% endmacro %}
@@ -18,10 +22,12 @@
   {% for number, r in items %}
     <fieldset>
       <legend>{{ r.source.title }}<span class="meta">No mix: {{ r.source.artists | join(", ") }} · {{ r.source.seconds | mss }}</span></legend>
+      <div class="chips">
       {% for c in r.candidates %}
-      <label class="pick"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}">{{ song(c, r.source) }}</label>
+      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}">{{ song(c, r.source) }}</label>
       {% endfor %}
-      <label class="pick"><input type="radio" name="escolha{{ number }}" value="" checked><span>Nenhuma</span></label>
+      <label class="chip"><input type="radio" name="escolha{{ number }}" value="" checked><span>Pular</span></label>
+      </div>
     </fieldset>
   {% else %}<p>Nenhuma música neste grupo.</p>
   {% endfor %}
@@ -29,9 +35,9 @@
 
 {% macro missing(items) %}
   <h2>Não encontradas ({{ items | length }})</h2>
-  <ul>
-  {% for number, r in items %}<li>{{ song(r.source) }}</li>
-  {% else %}<li>Nenhuma música neste grupo.</li>
+  <ul class="songs">
+  {% for number, r in items %}<li><span class="num">{{ number + 1 }}</span>{{ thumb(number) }}{{ song(r.source) }}</li>
+  {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
   </ul>
 {% endmacro %}

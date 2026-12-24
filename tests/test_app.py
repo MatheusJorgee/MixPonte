@@ -148,7 +148,7 @@ def test_fluxo_direto_cria_so_com_as_certas(client, fake):
     html = client.get("/review").text
     assert [(token, name, uris) for token, name, uris in fake.created] == [
         ("token", "Mix: Timidez", ["uri:timidez", "uri:xote"])]
-    assert "https://open.spotify.com/playlist/abc" in html and "Entraram 2 " in html
+    assert "https://open.spotify.com/playlist/abc" in html and "Playlist privada criada · 2 de 4" in html
     for heading in ["Conferir (1)", "Não encontradas (1)"]:
         assert heading in html
     assert "Xote <b>" not in html and "Sumida" in html
@@ -418,7 +418,7 @@ def test_acrescentar_duvidosa_uma_vez_so(client, fake):
         assert post(client, "/add", mix=mix, escolha1="0").location == "/review"
     assert fake.added == [("abc", ["uri:mesa"])]
     html = client.get("/review").text
-    assert "Entraram 3 " in html and "Conferir (0)" in html
+    assert "Playlist privada criada · 3 de 4" in html and "Conferir (0)" in html
 
 
 def test_acrescentar_com_clique_duplo_e_falha_nao_tenta_de_novo(client, fake, monkeypatch):
@@ -720,3 +720,63 @@ def test_mix_personalizado_avisa(client, fake):
     post(client, "/mix", link=link)
     html = client.get("/review", headers={"Host": "127.0.0.1:8888"}).get_data(as_text=True)
     assert "montado para a sua conta" in html
+
+
+def test_progresso_durante_a_busca(client, fake, monkeypatch):
+    assert client.get("/progress").json == {}
+    login(client)
+    seen = []
+
+    def search(token, query):
+        seen.append(new_client().get("/progress").json)
+        return fake.search(token, query)
+
+    monkeypatch.setattr(spotify, "search", search)
+    client.get("/review")
+    assert seen[0] == {"current": 1, "total": 4, "title": "Timidez"}
+    assert seen[-1] == {"current": 4, "total": 4, "title": "Xote <b>"}
+    assert client.get("/progress").json == {}
+
+
+def test_progresso_de_mix_substituido_ou_com_erro_some(client, fake, monkeypatch):
+    login(client)
+    seen = []
+
+    def search(token, query):
+        web.STATE["job"]["stale"] = True  # outro link foi colado
+        seen.append(new_client().get("/progress").json)
+        raise spotify.SpotifyError("x")
+
+    monkeypatch.setattr(spotify, "search", search)
+    client.get("/review")
+    assert seen == [{}]
+    del web.STATE["job"]["stale"]
+    assert client.get("/progress").json == {}
+
+
+def test_progresso_so_para_este_computador(client):
+    assert client.get("/progress", headers={"Host": "evil.com"}).status_code == 400
+    assert client.get("/progress").headers["Cache-Control"] == "no-store"
+
+
+def test_capa_mostrada(client, fake):
+    html, mix = done(client)
+    assert 'src="https://i.ytimg.com/vi/ctETsCsIRgk/hqdefault.jpg"' in html
+    upload(client, mix, b"\xff\xd8\xffnova")
+    sent = 'src="data:image/jpeg;base64,/9j/bm92YQ=="'
+    assert sent in client.get("/review").text
+    fake.cover_error = spotify.SpotifyError("403", 403)
+    upload(client, mix, b"\xff\xd8\xffoutra")
+    assert sent in client.get("/review").text  # o envio que falhou não troca a capa mostrada
+
+
+def test_lista_do_que_entrou_na_ordem_do_mix(client, fake):
+    html, mix = done(client)
+
+    def entered(html):
+        songs = re.search(r'<ol class="songs">.*?</ol>', html, re.S)[0]
+        return re.findall(r"<strong>(.*?)</strong>", songs)
+
+    assert entered(html) == ["Timidez", "Xote &lt;b&gt;"]
+    post(client, "/add", mix=mix, escolha1="0")
+    assert entered(client.get("/review").text) == ["Timidez", "Naquela Mesa - Remix", "Xote &lt;b&gt;"]

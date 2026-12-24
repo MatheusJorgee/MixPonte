@@ -1,4 +1,5 @@
 """MixPonte: página local que leva um mix do YouTube para uma playlist no Spotify."""
+import base64
 import json
 import os
 import secrets
@@ -240,7 +241,15 @@ def show_done(job):
         groups[status] = [(number, r) for number, r in groups[status]
                           if not done["added"] & {c.uri for c in (r["candidates"][:1] if status == "certa"
                                                                   else r["candidates"])}]
+    entered = {}  # o que está na playlist, na ordem do mix
+    for result in job["results"]:
+        for c in result["candidates"][:1] if result["status"] == "certa" else result["candidates"]:
+            if c.uri in done["added"]:
+                entered.setdefault(c.uri, c)
+    cover = ("data:image/jpeg;base64," + base64.b64encode(done["cover"]).decode() if "cover" in done
+             else f"https://i.ytimg.com/vi/{job['video']}/hqdefault.jpg")
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
+                           entered=list(entered.values()), total=len(job["tracks"]), cover=cover,
                            personal=job["personal"], notice=STATE.pop("notice", None))
 
 
@@ -258,7 +267,13 @@ def review():
         return ask_login()
     if "results" not in job:
         # shortcut: busca em série dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        results = [find(token, track) for track in job["tracks"]]
+        results = []
+        try:
+            for number, track in enumerate(job["tracks"], 1):
+                job["progress"] = {"current": number, "total": len(job["tracks"]), "title": track.title}
+                results.append(find(token, track))
+        finally:
+            job.pop("progress", None)
         if STATE.get("job") is not job:  # outro mix foi colado durante a busca
             return redirect("/review")
         # a primeira busca vale: os índices da tela apontam para ela
@@ -270,6 +285,14 @@ def review():
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
     return render_template("review.html", groups=grouped(job["results"]), mix=job["id"], logged=logged(),
                            personal=job["personal"], notice=notice)
+
+
+@app.get("/progress")
+def progress():
+    """Só leitura: em que música a busca de GET /review está; {} quando não há busca."""
+    job = STATE.get("job", {})
+    found = {} if "stale" in job else job.get("progress", {})
+    return found, {"Cache-Control": "no-store"}
 
 
 def chosen(results, form):
@@ -426,7 +449,9 @@ def rename():
 def cover():
     def change(token, done):
         upload = request.files.get("cover")
-        spotify.set_cover(token, done["id"], upload.read() if upload else b"")
+        jpeg = upload.read() if upload else b""
+        spotify.set_cover(token, done["id"], jpeg)
+        done["cover"] = jpeg  # a tela mostra a foto enviada
 
     return edit_playlist(change, "Capa enviada.")
 

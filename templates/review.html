@@ -11,12 +11,14 @@
   <h2>Certas ({{ groups.certa | length }})</h2>
   {{ certain(groups.certa, true) }}
 
+  <div class="box">
   <h2>Conferir ({{ groups.conferir | length }})</h2>
   <p>Escolha a versão certa de cada uma. Sem escolha, ela fica de fora.</p>
   {{ doubtful(groups.conferir) }}
+  </div>
 
   {{ missing(groups.nao_encontrada) }}
 
-  <button>Criar playlist privada</button>
+  <p><button>Criar playlist privada</button></p>
 </form>
 {% endblock %}
