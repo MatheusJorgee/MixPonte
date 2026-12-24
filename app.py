@@ -61,7 +61,7 @@ def page(**context):
     notice = STATE.pop("notice", None) or (None if client_id() else NO_CLIENT_ID)
     context.setdefault("notice", notice)
     job = STATE.get("job")
-    return render_template("index.html", retry=bool(job) and "done" not in job, **context)
+    return render_template("index.html", retry=bool(job) and not {"done", "stale"} & job.keys(), **context)
 
 
 def back(notice, url="/"):
@@ -100,6 +100,8 @@ def index():
 def mix():
     if not client_id():
         return page()
+    if "job" in STATE:  # pediu outro mix: o anterior não é mais oferecido, mesmo se a leitura falhar
+        STATE["job"]["stale"] = True
     try:
         video = video_id(request.form.get("link", ""))
     except ValueError as error:
@@ -132,9 +134,11 @@ def callback():
 def find(token, track):
     cleaned = clean(track)
     title = cleaned.title or track.title
-    status, candidates = classify(track, spotify.search(token, " ".join([title, *cleaned.artists[:1]])))
-    if status == "nao_encontrada" and cleaned.artists:
-        status, candidates = classify(track, spotify.search(token, title))
+    found = spotify.search(token, " ".join([title, *cleaned.artists[:1]]))
+    status, candidates = classify(track, found)
+    if status != "certa" and cleaned.artists:
+        union = {c.uri: c for c in found + spotify.search(token, title)}
+        status, candidates = classify(track, list(union.values()))
     return {"source": track, "status": status, "candidates": candidates}
 
 

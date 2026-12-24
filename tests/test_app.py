@@ -349,3 +349,34 @@ def test_paginas_de_erro_em_portugues(client, request_, status):
     response = request_(client)
     assert response.status_code == status
     assert 'lang="pt-BR"' in response.text and "Voltar ao início" in response.text
+
+
+def test_conferir_tambem_busca_so_pelo_titulo(client, fake, monkeypatch):
+    live = Track("Timidez - Ao Vivo", ["Cavalo de Pau"], 190, "uri:live")
+    exact = Track("Timidez", ["Cavalo de Pau"], 190, "uri:exata")
+    queries = []
+
+    def search(token, query):
+        queries.append(query)
+        return [live] if query == "Timidez Cavalo de Pau" else [live, exact]
+
+    monkeypatch.setattr(spotify, "search", search)
+    result = web.find("token", MIX[0])
+    assert queries == ["Timidez Cavalo de Pau", "Timidez"]
+    assert result["status"] == "certa"
+    assert [c.uri for c in result["candidates"]] == ["uri:exata", "uri:live"]  # sem repetir
+
+
+def test_certa_nao_busca_de_novo(client, fake):
+    web.find("token", MIX[0])
+    assert fake.queries == ["Timidez Cavalo de Pau"]
+
+
+@pytest.mark.parametrize("link,error", [(LINK, RuntimeError("O YouTube não respondeu como esperado.")),
+                                        ("abc", None)])
+def test_leitura_nova_que_falha_nao_oferece_o_mix_anterior(client, fake, link, error):
+    login(client)
+    assert "mix já lido" in client.get("/").text
+    fake.read_error = error
+    assert "mix já lido" not in post(client, "/mix", link=link).text
+    assert "mix já lido" not in client.get("/").text

@@ -77,7 +77,37 @@ def test_artista_no_titulo_nao_vira_musica():
 
 def test_certa_vem_primeiro_e_no_maximo_tres():
     src = T("Meu Bem", ["João Gomes"], 115)
-    sure = T("Meu Bem", ["João Gome"], 125, "ok")
+    sure = T("Meu Bem", ["João Gomes"], 125, "ok")
     others = [T("Meu Bem - Remix", ["João Gomes"], 115, str(i)) for i in range(3)]
     result, alts = classify(src, others + [sure])
     assert (result, len(alts), alts[0].uri) == ("certa", 3, "ok")
+
+@pytest.mark.parametrize("a, b", [("João Gomes", "João Torres"), ("João Gomes", "João Bosco"),
+                                  ("Guilherme Ferri", "Guilherme Arantes"), ("Felipe Amorim", "Felipe Araújo"),
+                                  ("João Gomes", "João Gome")])
+def test_artista_parecido_nao_e_certa(a, b):
+    assert status(T("Meu Bem", [a], 100), T("Meu Bem", [b], 105)) == "conferir"
+
+def test_basta_um_artista_igual():
+    assert status(T("Meu Bem", ["João Gomes", "Mestrinho"], 100), T("Meu Bem", ["Outro", "mestrinho"], 100)) == "certa"
+
+def test_artista_certo_vem_antes_do_errado():
+    src = T("Sinônimos", ["Guilherme Ferri"], 167)
+    wrong = T("Sinônimos", ["Guilherme Arantes"], 167, "errado")
+    right = T("Sinônimos - Ao Vivo", ["Guilherme Ferri"], 200, "certo")
+    result, alts = classify(src, [wrong, right])
+    assert (result, alts[0].uri) == ("conferir", "certo")
+
+POSTINHO = "POSTINHO DE GASOLINA - Enzo O Bruxo - REPERTÓRIO PROMOCIONAL SETEMBRO"
+
+def test_segmento_de_repertorio_sai_do_titulo():
+    c = clean(T(POSTINHO, ["Enzo o Bruxo", "Cheiro de Amor"], 1))
+    assert (c.title, c.artists) == ("POSTINHO DE GASOLINA", ["Enzo o Bruxo", "Cheiro de Amor"])
+
+@pytest.mark.parametrize("segment", ["Repertorio Novo", "DVD Em Recife", "CD 2026"])
+def test_segmentos_de_disco(segment):
+    assert clean(T(f"Meu Bem - {segment}", ["X"], 1)).title == "Meu Bem"
+
+def test_versao_em_segmento_removido_conta():
+    assert pair("Meu Bem - DVD Ao Vivo", "Meu Bem") == "conferir"
+    assert pair("Meu Bem - DVD Ao Vivo", "Meu Bem - Ao Vivo") == "certa"
