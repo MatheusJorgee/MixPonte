@@ -160,3 +160,26 @@ def test_sem_duracao_mantem_a_ordem_do_spotify():
 
 def test_sem_artista_vai_para_conferir():
     assert classify(T("Xote", [], 0), [T("Xote", ["Falamansa"], 100)])[0] == "conferir"
+
+@pytest.mark.parametrize("title, channel, song, artists", [
+    ("Teto - Liame", "30PRAUM", "Liame", ["Teto"]),
+    ("BRANDÃO85, JAPA - TALISMÃ", "30PRAUM", "TALISMÃ", ["Brandão85", "Japa"]),
+    ("5 . Djonga - SOLTO pt. Hot", "Djonga", "SOLTO", ["Djonga", "Hot"]),
+    ("Aliança - Tribalistas Ao Vivo", "Marisa Monte", "Aliança - Ao Vivo", ["Tribalistas"]),
+    ("Planeta de Cores", "Tropykalia", "Planeta de Cores", ["Forrozão Tropykalia"]),
+    ("Amor e Fé (Acústico)", "Hungria Hip-Hop", "Amor e Fé - Acústico", ["Hungria"]),
+    ("DINO - Lanterna dos Afogados Feat. Rionegro | DVD Barzim", "Dino Fonseca", "Lanterna dos Afogados", ["Dino Fonseca"])])
+def test_canal_ou_grafia_diferente_do_artista(title, channel, song, artists):
+    assert status(T(title, [channel], 200), T(song, artists, 204)) == "certa"
+
+@pytest.mark.parametrize("title, channel, song, artist, seconds", [
+    ("Teto - Liame", "30PRAUM", "Liame", "Outro Cantor", 200),
+    ("Saudade - Parte 2", "X", "Saudade", "X", 200),
+    ("Planeta de Cores", "Tropykalia", "Planeta de Cores", "Forrozão Tropykalia", 300),
+    ("Meu Bem", "João Gomes", "Meu Bem", "João Torres", 200)])
+def test_continua_duvidosa(title, channel, song, artist, seconds):
+    assert status(T(title, [channel], 200), T(song, [artist], seconds)) != "certa"
+
+def test_local_da_gravacao_ao_vivo_nao_faz_parte_do_nome():
+    assert status(T("Pra Me Refazer (Ao Vivo No Rio De Janeiro / 2020)", ["ANAVITÓRIA"], 210),
+                  T("Pra Me Refazer - Ao Vivo", ["Sandy", "ANAVITÓRIA"], 208)) == "certa"

@@ -18,9 +18,9 @@ LIMIT = 100  # faixas por playlist
 VERSIONS = [r"ao vivo|live", r"acustico|acoustic", "remix", "instrumental", "sanfona", "versao", "cover", "playback"]
 STRICT = {"remix", "instrumental", "sanfona", "versao", "playback"}  # mudam a música
 VERSION_WORDS = rf"\b(?:{'|'.join(VERSIONS)})\b"
-DISC_BLOCK = r"(?i)[(\[](?:[^()\[\]]*\b(?:dvd|cd|repert[óo]rio)\b[^()\[\]]*|[^()\[\]\d]*)[)\]]"
+DISC_BLOCK = r"(?i)[(\[](?:[^()\[\]]*\b(?:dvd|cd|repert[óo]rio|ao vivo)\b[^()\[\]]*|[^()\[\]\d]*)[)\]]"
 # "ft" e "part" também são palavras comuns: "6 ft" e "Part 2" não são créditos.
-CREDIT = r"(?i)(?:\bfeat\b|(?<!\d )\bft\b|\bpart\.(?!\s*(?:\d|[ivx]+\b))).*?(?=[()\[\]]| - |$)"
+CREDIT = r"(?i)(?:\bfeat\b|(?<!\d )\bft\b|\b(?:part|pt)\.(?!\s*(?:\d|[ivx]+\b))).*?(?=[()\[\]]| - |$)"
 DISC_SEGMENT = r"(?i)(?:repert[óo]rio|dvd|cd)\b"
 NOISE = r"(?i)\b(?:(?:clipe|v[íi]deo) oficial|official (?:music )?video|lyric video|lyrics|lan[çc]amento oficial)\b"
 
@@ -113,6 +113,36 @@ def artist_key(artist):
     return normalize(artist).replace(" ", "")
 
 
+def near(a, b):
+    """Um nome contido no outro: "Hungria" e "Hungria Hip-Hop". Só vale com a duração batendo."""
+    a, b = set(normalize(a).split()), set(normalize(b).split())
+    return bool(a and b) and (a <= b or b <= a) and len("".join(min(a, b, key=len))) >= 4
+
+
+def reads_as(source, candidate, diff):
+    """O título do vídeo diz esta música e este artista? O canal nem sempre é o artista."""
+    wanted = key(clean(candidate).title).replace(" ", "")
+    if not wanted:
+        return False
+
+    def is_artist(text):
+        return any(artist_key(text) == artist_key(a) or (source.seconds and diff <= 10 and near(text, a)) for a in candidate.artists)
+
+    def is_song(text):
+        return key(text).replace(" ", "") == wanted
+
+    if is_song(clean(source).title) and any(map(is_artist, source.artists)):
+        return True
+    title = re.sub(r"^\s*\d{1,3}\s*[.)]\s+", "", re.sub(NOISE, " ", re.sub(DISC_BLOCK, " ", source.title)))
+    parts = re.split(r"\s+[-–—]\s+", title)  # "Artista - Música" ou "Música - Artista"
+    for index, part in enumerate(parts):
+        others = [name(p) for i, p in enumerate(parts) if i != index]
+        names = [n for p in parts[:index] + parts[index + 1:] for n in re.split(r"(?i),|&|\+|\bx\b|\be\b", p)]
+        if is_song(part) and any(map(is_artist, others + [name(n) for n in names])):
+            return True
+    return False
+
+
 def classify(source, candidates):
     """Devolve (status, até 3 candidatos); em "certa" o primeiro é o escolhido."""
     src = clean(source)
@@ -121,17 +151,18 @@ def classify(source, candidates):
         cand = clean(candidate)
         a_key, b_key = key(src.title), key(cand.title)
         title = ratio(a_key, b_key)
-        if title < 0.5:
+        diff = abs(source.seconds - candidate.seconds) if source.seconds else 0  # lista de texto não tem duração
+        read = reads_as(source, candidate, diff)
+        if title < 0.5 and not read:
             continue
         pairs = [(artist_key(a), artist_key(b)) for a in src.artists for b in cand.artists]
         artist = max((ratio(a, b) for a, b in pairs), default=0)
         same_artist = any(a and a == b for a, b in pairs)  # parecido não basta: "João Gomes" x "João Torres"
-        diff = abs(source.seconds - candidate.seconds) if source.seconds else 0  # lista de texto não tem duração
-        words = a_key.replace(" ", "")  # mesmas palavras e números; espaçamento não conta
         wanted, found = versions(source.title), versions(candidate.title)
         # "ao vivo"/"acústico" e a duração variam entre o vídeo e o Spotify: só escolhem a melhor versão
         other = (wanted ^ found) & STRICT or "cover" in found - wanted
-        sure = words != "" and words == b_key.replace(" ", "") and same_artist and not other
+        sure = read and not other
+        same_artist = same_artist or read
         score = 0.55 * title + 0.35 * artist + 0.10 * (1 - min(diff, 60) / 60)
         scored.append(((sure, same_artist, sure and wanted == found, -diff if sure else score), candidate))
     if not scored:

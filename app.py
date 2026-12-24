@@ -288,6 +288,10 @@ def match(token, track):
     if status != "certa" and cleaned.artists:
         union = {c.uri: c for c in found + spotify.search(token, title)}
         status, candidates = classify(track, list(union.values()))
+    parts = title.split(" - ")
+    if status != "certa" and len(parts) > 1:  # título com o artista e canal que não é o artista (selo)
+        union = {c.uri: c for c in candidates + spotify.search(token, " ".join(reversed(parts)))}
+        status, candidates = classify(track, list(union.values()))
     return {"source": track, "status": status, "candidates": candidates}
 
 

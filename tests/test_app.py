@@ -1356,3 +1356,15 @@ def test_baixar_lista_antiga_nao_vale(client, fake, url):
 def test_historico_com_nome_estranho(client, fake, name):
     web.remember({"name": name, "url": "https://open.spotify.com/playlist/abc", "added": {"u"}})
     assert [entry["nome"] for entry in web.read_history()] == [name]
+
+
+def test_busca_de_novo_sem_o_canal(monkeypatch):
+    queries = []
+
+    def search(token, query):
+        queries.append(query)
+        return [Track("RAW", ["Brandão85"], 175, "uri:raw")] if query == "RAW BRANDÃO85" else []
+
+    monkeypatch.setattr(spotify, "search", search)
+    result = web.find("token", Track("BRANDÃO85 - RAW", ["30PRAUM"], 175))
+    assert queries[-1] == "RAW BRANDÃO85" and result["status"] == "certa"
