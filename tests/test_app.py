@@ -712,3 +712,11 @@ def test_nao_sobe_um_segundo_servidor(monkeypatch, running):
 def test_janela_do_atalho_so_fica_aberta_em_erro():
     bat = (Path(web.__file__).parent / "MixPonte.bat").read_text()
     assert "if errorlevel 1 pause" in bat and "start http://127.0.0.1:8888" in bat
+
+
+def test_mix_personalizado_avisa(client, fake):
+    login(client)
+    link = "https://www.youtube.com/watch?v=QjDuJfygyTk&list=RDGMEMwszhvUZfropUEAqlbVQgiA"
+    post(client, "/mix", link=link)
+    html = client.get("/review", headers={"Host": "127.0.0.1:8888"}).get_data(as_text=True)
+    assert "montado para a sua conta" in html

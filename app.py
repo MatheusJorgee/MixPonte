@@ -16,7 +16,7 @@ from werkzeug.exceptions import HTTPException
 
 import spotify
 from matching import classify, clean
-from youtube import read_mix, video_id
+from youtube import personal, read_mix, video_id
 
 load_dotenv()
 
@@ -180,7 +180,8 @@ def mix():
         current = STATE.get("job")  # outra aba pode ter gravado ou criado este mix durante a leitura
         if current and current["video"] == video and (current is not before or created(current)):
             return reuse(current)
-        STATE["job"] = {"id": secrets.token_urlsafe(8), "video": video, "tracks": tracks}
+        STATE["job"] = {"id": secrets.token_urlsafe(8), "video": video, "tracks": tracks,
+                        "personal": personal(request.form["link"])}
     finally:
         CREATE_LOCK.release()
     return redirect("/review" if current_token() else authorize_url())
@@ -240,7 +241,7 @@ def show_done(job):
                           if not done["added"] & {c.uri for c in (r["candidates"][:1] if status == "certa"
                                                                   else r["candidates"])}]
     return render_template("done.html", done=done, groups=groups, mix=job["id"], logged=logged(),
-                           notice=STATE.pop("notice", None))
+                           personal=job["personal"], notice=STATE.pop("notice", None))
 
 
 @app.get("/review")
@@ -268,7 +269,7 @@ def review():
         return create_once(job, certain)
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
     return render_template("review.html", groups=grouped(job["results"]), mix=job["id"], logged=logged(),
-                           notice=notice)
+                           personal=job["personal"], notice=notice)
 
 
 def chosen(results, form):

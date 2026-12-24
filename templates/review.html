@@ -2,6 +2,7 @@
 {% from "song.html" import certain, doubtful, missing with context %}
 {% block title %}Revisão{% endblock %}
 {% block main %}
+{% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <h1>Revise antes de criar</h1>
 <form method="post" action="/create" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf }}">

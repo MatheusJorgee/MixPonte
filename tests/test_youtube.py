@@ -1,7 +1,7 @@
 import pytest
 
 from matching import Track
-from youtube import read_mix, video_id
+from youtube import personal, read_mix, video_id
 
 
 def test_links_validos():
@@ -10,6 +10,12 @@ def test_links_validos():
               "https://m.youtube.com/playlist?list=RDctETsCsIRgk",
               "https://music.youtube.com/playlist?list=RDAMVMctETsCsIRgk"]:
         assert video_id(u) == "ctETsCsIRgk"
+
+
+@pytest.mark.parametrize("lista", ["RDGMEMwszhvUZfropUEAqlbVQgiA", "RDMM"])
+def test_mix_personalizado_usa_o_video(lista):
+    u = f"https://www.youtube.com/watch?v=QjDuJfygyTk&list={lista}&start_radio=1"
+    assert personal(u) and video_id(u) == "QjDuJfygyTk"
 
 
 @pytest.mark.parametrize("u", ["", "abc", "https://youtu.be/ctETsCsIRgk",

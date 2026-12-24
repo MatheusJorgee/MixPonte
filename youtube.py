@@ -9,6 +9,11 @@ from matching import Track
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 
 
+def personal(url):
+    """Mix montado para a conta do usuário (RDMM, RDGMEM...): sem login não dá para ler a mesma lista."""
+    return bool(re.search(r"[?&]list=RD(?:MM|GMEM)", url))
+
+
 def video_id(url):
     url = url.strip()
     if "://" not in url:
@@ -19,6 +24,9 @@ def video_id(url):
             match = re.fullmatch(r"RD(?:AMVM)?([\w-]{11})", parse_qs(parts.query).get("list", [""])[0])
             if match:
                 return match[1]
+            video = parse_qs(parts.query).get("v", [""])[0]
+            if personal(url) and re.fullmatch(r"[\w-]{11}", video):
+                return video  # usa o mix da música que está tocando
     except ValueError:  # urlparse recusa colchetes soltos, com mensagem em inglês
         pass
     raise ValueError("Cole o link de um mix de música do YouTube (o endereço tem list=RD...).")

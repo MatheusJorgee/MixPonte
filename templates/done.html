@@ -3,6 +3,7 @@
 {% set incomplete = done.chosen - done.added %}
 {% block title %}Playlist criada{% endblock %}
 {% block main %}
+{% if personal %}<p><strong>Atenção:</strong> esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando, então a lista pode ser diferente.</p>{% endif %}
 <h1>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist criada{% endif %}</h1>
 {% if done.error %}<p class="notice" role="alert">{{ done.error }} Confira a playlist no Spotify antes de acrescentar de novo.</p>{% endif %}
 <p>Entraram {{ done.added | length }}{% if incomplete %} de {{ done.chosen | length }}{% endif %} músicas.</p>
