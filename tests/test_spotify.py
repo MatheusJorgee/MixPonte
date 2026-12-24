@@ -1,0 +1,153 @@
+import base64
+import hashlib
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+import requests
+
+import spotify
+
+
+class Response:
+    def __init__(self, status=200, body=None, headers=None):
+        self.status_code = status
+        self.body = body
+        self.headers = headers or {}
+
+    def json(self):
+        if self.body is None:
+            raise requests.JSONDecodeError("sem JSON", "", 0)
+        return self.body
+
+
+@pytest.fixture
+def http(monkeypatch):
+    """Fila de respostas; guarda as chamadas e as esperas."""
+    class Http:
+        responses, calls, sleeps = [], [], []
+
+    Http.responses, Http.calls, Http.sleeps = [], [], []
+
+    def request(method, url, **kw):
+        Http.calls.append((method, url, kw))
+        item = Http.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(requests, "request", request)
+    monkeypatch.setattr(spotify.time, "sleep", Http.sleeps.append)
+    return Http
+
+
+def test_pkce():
+    url, state, verifier = spotify.auth_url("cid", "http://127.0.0.1:8888/callback")
+    assert url.startswith("https://accounts.spotify.com/authorize?")
+    q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+    digest = hashlib.sha256(verifier.encode()).digest()
+    assert q == {
+        "client_id": "cid",
+        "response_type": "code",
+        "redirect_uri": "http://127.0.0.1:8888/callback",
+        "scope": "playlist-modify-private",
+        "state": state,
+        "code_challenge_method": "S256",
+        "code_challenge": base64.urlsafe_b64encode(digest).decode().rstrip("="),
+    }
+    assert 43 <= len(verifier) <= 128 and state
+    assert spotify.auth_url("cid", "x")[1:] != (state, verifier)
+
+
+def test_token_sem_secret(http):
+    http.responses += [Response(body={"access_token": "tok"})]
+    assert spotify.get_token("cid", "uri", "code123", "ver") == "tok"
+    method, url, kw = http.calls[0]
+    assert (method, url) == ("POST", "https://accounts.spotify.com/api/token")
+    assert kw["data"] == {"grant_type": "authorization_code", "client_id": "cid",
+                          "redirect_uri": "uri", "code": "code123", "code_verifier": "ver"}
+    assert kw["timeout"] == 15 and "auth" not in kw and "headers" not in kw
+
+
+def test_busca(http):
+    item = {"name": "Nome", "uri": "spotify:track:1", "duration_ms": 190500,
+            "artists": [{"name": "A"}, {"name": "B"}]}
+    http.responses += [Response(body={"tracks": {"items": [item, None]}})]
+    assert spotify.search("tok", "q" * 300) == [spotify.Track("Nome", ["A", "B"], 190, "spotify:track:1")]
+    method, url, kw = http.calls[0]
+    assert (method, url) == ("GET", "https://api.spotify.com/v1/search")
+    assert kw["params"] == {"type": "track", "limit": 10, "q": "q" * 250}
+    assert kw["headers"] == {"Authorization": "Bearer tok"}
+    assert kw["timeout"] == 15
+
+
+def ok():
+    return Response(body={"tracks": {"items": []}})
+
+
+def test_429(http):
+    http.responses += [Response(429, headers={"Retry-After": "2"}), ok()]
+    assert spotify.search("tok", "x") == []
+    assert http.sleeps == [2]
+
+
+def test_429_no_maximo_3_repeticoes(http):
+    http.responses += [Response(429, headers={"Retry-After": "2"}) for _ in range(4)]
+    with pytest.raises(spotify.SpotifyError) as e:
+        spotify.search("tok", "x")
+    assert e.value.status == 429
+    assert len(http.calls) == 4 and http.sleeps == [2, 2, 2]
+
+
+@pytest.mark.parametrize("body", [
+    {"reason": "QUOTA_EXCEEDED"},
+    {"error": {"status": 429, "reason": "QUOTA_EXCEEDED"}},
+])
+def test_cota(http, body):
+    http.responses += [Response(429, body, {"Retry-After": "2"})]
+    with pytest.raises(spotify.SpotifyError) as e:
+        spotify.search("tok", "x")
+    assert e.value.status == 429 and len(http.calls) == 1 and http.sleeps == []
+
+
+@pytest.mark.parametrize("item", [
+    Response(401, {"error": {"message": "segredo tok"}}),
+    Response(200),  # corpo que não é JSON
+    requests.ConnectionError("segredo tok"),
+])
+def test_erros_viram_spotify_error_sem_segredos(http, item):
+    http.responses += [item]
+    with pytest.raises(spotify.SpotifyError) as e:
+        spotify.search("tok", "x")
+    assert "tok" not in str(e.value)
+    # sem exceção encadeada: o traceback não pode carregar o corpo da resposta
+    assert e.value.__context__ is None or e.value.__suppress_context__
+
+
+def created():
+    return Response(201, {"id": "p1", "external_urls": {"spotify": "https://open.spotify.com/playlist/p1"}})
+
+
+def uris(n):
+    return [f"spotify:track:{i}" for i in range(n)]
+
+
+def test_criacao(http):
+    http.responses += [created(), Response(201, {}), Response(201, {})]
+    assert spotify.create_playlist("tok", "Mix", uris(150)) == ("https://open.spotify.com/playlist/p1", 150)
+    assert [(m, u) for m, u, _ in http.calls] == [
+        ("POST", "https://api.spotify.com/v1/me/playlists"),
+        ("POST", "https://api.spotify.com/v1/playlists/p1/items"),
+        ("POST", "https://api.spotify.com/v1/playlists/p1/items"),
+    ]
+    assert http.calls[0][2]["json"] == {"name": "Mix", "public": False}
+    assert [c[2]["json"]["uris"] for c in http.calls[1:]] == [uris(150)[:100], uris(150)[100:]]
+
+
+@pytest.mark.parametrize("failure", [Response(500), requests.Timeout()])
+def test_falha_parcial(http, failure):
+    http.responses += [created(), Response(201, {}), failure]
+    with pytest.raises(spotify.PartialError) as e:
+        spotify.create_playlist("tok", "Mix", uris(150))
+    assert e.value.added == 100
+    assert e.value.url == "https://open.spotify.com/playlist/p1"
+    assert e.value.status == getattr(failure, "status_code", None)
