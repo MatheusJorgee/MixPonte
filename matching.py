@@ -11,6 +11,7 @@ class Track:
     artists: list[str]
     seconds: int
     uri: str = ""
+    image: str = ""  # capa do álbum, quando vem do Spotify
 
 
 VERSIONS = [r"ao vivo|live", r"acustico|acoustic", "remix", "instrumental", "sanfona", "versao", "cover", "playback"]

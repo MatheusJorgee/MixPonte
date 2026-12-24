@@ -60,7 +60,7 @@ progress::-moz-progress-bar { background:var(--accent); }
 .songs > li { display:grid; grid-template-columns:2rem 2.75rem minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:.45rem .5rem; border-radius:8px; }
 .songs > li:nth-child(odd) { background:var(--card); }
 .num { color:var(--soft); text-align:right; font-variant-numeric:tabular-nums; }
-.thumb { aspect-ratio:1; border-radius:6px; background:linear-gradient(135deg, hsl(var(--h) 45% 48%), hsl(calc(var(--h) + 50) 40% 24%)); }
+.thumb { width:100%; height:auto; aspect-ratio:1; border-radius:6px; background:linear-gradient(135deg, hsl(var(--h) 45% 48%), hsl(calc(var(--h) + 50) 40% 24%)); }
 .songs > li > .meta { white-space:nowrap; }
 label.pick { display:flex; gap:.75rem; align-items:center; min-height:2.75rem; padding:.5rem .75rem; border-radius:8px; cursor:pointer; touch-action:manipulation; }
 .songs > li.check { display:block; padding:0; }

@@ -2,8 +2,8 @@
 <span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }} · {% if source %}YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% else %}{{ track.seconds | mss }}{% endif %}</span></span>
 {%- endmacro %}
 
-{% macro thumb(number) -%}
-<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>
+{% macro thumb(number, image="") -%}
+{% if image %}<img class="thumb" src="{{ image }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>{% endif %}
 {%- endmacro %}
 
 {% macro certain(items, checked) %}

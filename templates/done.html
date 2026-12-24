@@ -32,7 +32,7 @@
 
 <h2 class="sr">Músicas na playlist</h2>
 <ol class="songs">
-{% for track in entered %}<li><span class="num">{{ loop.index }}</span>{{ thumb(loop.index0) }}<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span></span><span class="meta">{{ track.seconds | mss }}</span></li>
+{% for track in entered %}<li><span class="num">{{ loop.index }}</span>{{ thumb(loop.index0, track.image) }}<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span></span><span class="meta">{{ track.seconds | mss }}</span></li>
 {% endfor %}
 </ol>
 

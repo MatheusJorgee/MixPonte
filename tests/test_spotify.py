@@ -70,9 +70,10 @@ def test_token_sem_secret(http):
 
 def test_busca(http):
     item = {"name": "Nome", "uri": "spotify:track:1", "duration_ms": 190500,
-            "artists": [{"name": "A"}, {"name": "B"}]}
+            "artists": [{"name": "A"}, {"name": "B"}],
+            "album": {"images": [{"url": "https://i.scdn.co/image/grande"}, {"url": "https://i.scdn.co/image/pequena"}]}}
     http.responses += [Response(body={"tracks": {"items": [item, None]}})]
-    assert spotify.search("tok", "q" * 300) == [spotify.Track("Nome", ["A", "B"], 190, "spotify:track:1")]
+    assert spotify.search("tok", "q" * 300) == [spotify.Track("Nome", ["A", "B"], 190, "spotify:track:1", "https://i.scdn.co/image/pequena")]
     method, url, kw = http.calls[0]
     assert (method, url) == ("GET", "https://api.spotify.com/v1/search")
     assert kw["params"] == {"type": "track", "limit": 10, "q": "q" * 250}

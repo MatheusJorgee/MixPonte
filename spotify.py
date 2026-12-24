@@ -129,7 +129,8 @@ def forget_refresh(path=".token.json"):
 def search(token, query):
     body = _call("GET", f"{API}/search", headers=_auth(token),
                  params={"type": "track", "limit": 10, "q": query[:250]})
-    return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"])
+    return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"],
+                  ((t.get("album") or {}).get("images") or [{}])[-1].get("url", ""))  # a última é a menor
             for t in body["tracks"]["items"] if t]
 
 
