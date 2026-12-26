@@ -45,10 +45,10 @@ input[type=checkbox], input[type=radio] { width:1.15rem; height:1.15rem; margin:
 /* céu: manchas grandes de cor, sem imagem nem filtro */
 .sky { position:absolute; inset:0 0 auto; z-index:-1; height:46rem; overflow:hidden; pointer-events:none; background:var(--paper); }
 .sky i { position:absolute; border-radius:50%; background:radial-gradient(closest-side, var(--c), transparent); }
-.sky i:nth-child(1) { --c:#26262b; width:62rem; height:46rem; left:-26rem; top:-16rem; }
-.sky i:nth-child(2) { --c:#33333a; width:56rem; height:44rem; left:34%; top:-24rem; }
-.sky i:nth-child(3) { --c:#1d1d22; width:40rem; height:34rem; right:4%; top:-10rem; }
-.sky i:nth-child(4) { --c:#26262b; width:44rem; height:44rem; right:-24rem; top:-14rem; }
+.sky i:nth-child(1) { --c:#3a2a78; width:62rem; height:46rem; left:-26rem; top:-16rem; }
+.sky i:nth-child(2) { --c:#6a2f28; width:56rem; height:44rem; left:34%; top:-24rem; }
+.sky i:nth-child(3) { --c:#353f1c; width:40rem; height:34rem; right:4%; top:-10rem; }
+.sky i:nth-child(4) { --c:#2c2163; width:44rem; height:44rem; right:-24rem; top:-14rem; }
 .sky::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(13,13,15,0), rgba(13,13,15,.22) 45%, rgba(13,13,15,.86) 84%, var(--paper)); }
 body:has(.hero) .sky { height:100vh; height:100svh; }
 .sky i { animation:drift 24s ease-in-out infinite alternate; }
@@ -307,6 +307,51 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
   @view-transition { navigation:none; }
   #still { display:none; }
 }
+
+/* direção A + B: títulos de capa de disco, o disco que sai da capa, a capa pintando o fundo, painéis de vidro */
+:root { --serif:"Sitka Display","Sitka",Georgia,serif; }
+h1, h2, .how, .title-of, legend, .name input[type=text], .shelf a, .say { font-family:var(--serif); letter-spacing:-.01em; }
+.hero h1 { letter-spacing:-.025em; }
+.score > span, legend .meta { font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; letter-spacing:0; }
+
+.aura { position:absolute; inset:0 0 auto; z-index:0; height:48rem; overflow:hidden; pointer-events:none; -webkit-mask:linear-gradient(#000 45%, transparent); mask:linear-gradient(#000 45%, transparent); }
+.aura div { position:absolute; inset:-6rem; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; filter:blur(90px) saturate(1.7); opacity:.42; animation:breathe 14s ease-in-out infinite alternate; }
+.aura img { width:100%; height:100%; min-height:0; object-fit:cover; }
+@keyframes breathe { to { transform:scale(1.18) translateX(3%); } }
+body:has(.aura) .sky { display:none; }
+
+.vinyl, .float::before, .shelf li::before { border-radius:50%; aspect-ratio:1; background:radial-gradient(circle, transparent 0 24%, #000 24.5% 25%, transparent 25.5%), repeating-radial-gradient(circle, #08080a 0 2px, #222227 3px 4px); box-shadow:0 1rem 2.5rem rgba(0,0,0,.5); }
+.art { isolation:isolate; }
+.art > .cover, .art > .mosaic { box-shadow:.6rem 0 1.8rem rgba(0,0,0,.55); }
+.vinyl { position:absolute; z-index:-1; top:3%; left:57%; width:94%; display:grid; place-items:center; animation:slip 1s .25s var(--out) backwards, spin 3s .9s cubic-bezier(.3,0,.2,1) 2; }
+.vinyl img { width:40%; aspect-ratio:1; object-fit:cover; border-radius:50%; }
+.art:hover .vinyl { animation:spin 3s linear infinite; }
+@keyframes slip { from { left:4%; } }
+@keyframes spin { to { rotate:360deg; } }
+
+.name input[type=text] { font-size:clamp(1.35rem, 3vw, 2rem); }
+.head { grid-template-columns:19rem minmax(0,1fr); background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px); }
+.art-cell .art { width:13rem; max-width:100%; }
+#create fieldset, .group { padding:1.25rem; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); border-radius:24px; }
+#create fieldset legend, .bot fieldset legend { float:left; width:100%; }
+fieldset legend + * { clear:both; }
+.group { margin-top:2.5rem; } .group > summary { margin:0; }
+.songs > li + li { border-top:1px solid rgba(255,255,255,.1); border-radius:0; }
+.songs > li > .num { font:1.15rem var(--serif); }
+
+.float::before { content:""; position:absolute; z-index:-1; top:4%; right:-28%; width:88%; animation:spin 9s linear infinite; }
+body:has(#still:checked) .float::before { animation-play-state:paused; }
+
+.shelf li { isolation:isolate; }
+.shelf li::before { content:""; position:absolute; z-index:0; top:.9rem; left:14%; width:72%; pointer-events:none; transition:transform .5s var(--out); }
+.shelf li:hover::before, .shelf li:focus-within::before { transform:translateY(-32%) rotate(140deg); }
+.tile { position:relative; z-index:1; }
+@media (max-width:36rem) {
+  .head { grid-template-columns:minmax(0,1fr); }
+  .art-cell .art { width:9rem; }
+  #create fieldset, .group { padding:.9rem; }
+}
+@media (prefers-reduced-motion:reduce) { *, ::before, ::after { animation:none !important; transition:none !important; } }
 </style>
 {% block head %}{% endblock %}
 </head>
@@ -327,5 +372,33 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
 {% block main %}{% endblock %}
 </main>
 {% block after %}{% endblock %}
+<script>
+// a capa (ou as capas) da playlist pinta o fundo e vira o selo do disco; sem capa, fica o céu de sempre
+(() => {
+  const art = document.querySelector(".art"), cover = art?.querySelector(".cover");
+  const image = src => Object.assign(document.createElement("img"), { src, alt: "" });
+  function paint() {
+    const real = cover && !/^data:[a-z]+\/gif/.test(cover.src) // o gif é o "sem capa";
+    const from = real ? [cover] : document.querySelectorAll(art ? ".art .mosaic img" : ".shelf .tile img");
+    const sources = [...from].slice(0, 4).map(img => img.src);
+    document.querySelectorAll(".aura, .vinyl").forEach(old => old.remove());
+    if (!sources.length) return;
+    const aura = document.createElement("div"), colors = document.createElement("div");
+    aura.className = "aura";
+    aura.setAttribute("aria-hidden", "true");
+    colors.append(...sources.map(image));
+    aura.append(colors);
+    document.body.prepend(aura);
+    if (!art) return;
+    const disc = document.createElement("span");
+    disc.className = "vinyl";
+    disc.setAttribute("aria-hidden", "true");
+    disc.append(image(sources[0]));
+    art.append(disc);
+  }
+  paint();
+  cover?.addEventListener("load", () => { if (cover.src.startsWith("blob:")) paint(); }); // foto trocada
+})();
+</script>
 </body>
 </html>
