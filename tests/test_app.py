@@ -999,8 +999,8 @@ def test_uma_linha_de_texto_vira_o_mix_da_musica(client, fake, text):
 
 def test_mesmo_nome_nao_duplica(client, fake):
     confirm(client, send(client, text="Timidez"))
-    assert "playlist/abc" in send(client, text="  timidez ")
-    assert len(fake.created) == 1 and len(fake.names) == 1
+    assert 'name="destino"' in send(client, text="  timidez ")  # oferece atualizar a que já existe
+    assert len(fake.created) == 1
 
 
 def test_nome_que_nao_existe_avisa(client, fake):
@@ -1257,7 +1257,7 @@ def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
     assert (link, name) == ("https://open.spotify.com/playlist/abc", "Mix: Timidez")
     assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d · 2 músicas", details)
     saved = web.HISTORY_FILE.read_text(encoding="utf-8")
-    assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade", "capas"} and "token" not in saved
+    assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade", "capas", "origem", "faixas"} and "token" not in saved
     # nome e quantidade acompanham a playlist, sem repetir a linha
     post(client, "/rename", mix=mix, name="Forró <b>")
     post(client, "/add", mix=mix, escolha1="0")
@@ -1481,3 +1481,18 @@ def test_progresso_entrega_so_capas_do_spotify(client, monkeypatch):
                                            "covers": ["https://i.scdn.co/image/x", "http://outro/y"]})
     found = client.get("/progress?desde=0").get_json()
     assert found["titles"] == ["um", "dois"] and found["covers"] == ["https://i.scdn.co/image/x", ""]
+
+
+def test_colar_o_mesmo_mix_adiciona_so_as_novas(client, fake):
+    html, mix = done(client)  # duas certas entram
+    first = list(fake.created)
+    web.STATE.clear()  # como depois de reiniciar o app
+    review = send(client, text=LINK)
+    link = "https://open.spotify.com/playlist/abc"
+    assert f'name="destino" value="{link}"' in review and "Já está na playlist" in review
+    again = post(client, "/create", mix=mix_id(review), certa=["0", "1"], destino=link)
+    assert "Nada de novo" in client.get("/review").text and fake.created == first
+    post(client, "/create", mix=mix_id(review), certa=["0"], escolha1="0", destino=link)
+    assert fake.created == first and len(past(client)) == 1
+    saved = web.read_history()[0]
+    assert saved["quantidade"] == len(saved["faixas"]) == 3

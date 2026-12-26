@@ -212,7 +212,7 @@ def mix():
         return page(notice=str(error))
     before = STATE.get("job")
     source = (kind, ref)
-    if before and before["source"] == source and created(before):
+    if before and before["source"] == source and keeps(before):
         return reuse(before)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
@@ -221,7 +221,7 @@ def mix():
         return page(notice=CREATING)
     try:
         current = STATE.get("job")  # outra aba pode ter gravado ou criado esta origem durante a leitura
-        if current and current["source"] == source and (current is not before or created(current)):
+        if current and current["source"] == source and (current is not before or keeps(current)):
             return reuse(current)
         STATE["job"] = {"id": secrets.token_urlsafe(8), "source": source, "title": title[:100], "tracks": tracks,
                         "video": video, "note": note, "said": text[:600], "personal": kind == "mix" and personal(text)}
@@ -352,6 +352,9 @@ def remember(done):
              "quantidade": len(done["added"])}
     if done.get("capas"):
         entry["capas"] = done["capas"]
+    # o app não lê a playlist no Spotify (escopo): o que entrou fica anotado aqui
+    if done.get("origem"):
+        entry.update(origem=done["origem"], faixas=sorted(done["added"]))
     try:
         with HISTORY_FILE.open("a", encoding="utf-8") as file:
             file.write("\n" + json.dumps(entry))  # quebra antes: a última linha pode estar pela metade
@@ -377,10 +380,24 @@ def read_history():
         if valid:
             date = entries[link]["data"] if link in entries else date  # a data é a da criação
             entries[link] = {"data": date, "nome": name, "link": link, "quantidade": count}
+            tracks, origin = entry.get("faixas"), entry.get("origem")
+            if isinstance(tracks, list) and isinstance(origin, list):
+                entries[link].update(origem=origin,
+                                     faixas=[t for t in tracks if isinstance(t, str)])
             covers = entry.get("capas")
             if isinstance(covers, list):
                 entries[link]["capas"] = [c for c in covers if isinstance(c, str) and c.startswith(COVER_HOSTS)][:4]
     return list(entries.values())[::-1]
+
+
+def playlist_of(source):
+    """A playlist mais nova criada a partir desta origem, das que o app sabe o que têm dentro."""
+    return next((e for e in read_history() if e.get("origem") == list(source)), None)
+
+
+def keeps(job):
+    """Colar de novo a mesma origem volta ao desfecho; se dá para atualizar a playlist, lê outra vez."""
+    return created(job) and not ("done" in job and playlist_of(job["source"]))
 
 
 def grouped(results):
@@ -456,9 +473,13 @@ def review():
     form = job.get("form")  # depois de uma falha, as escolhas voltam como estavam
     picked = set(form.getlist("certa")) if form else {str(number) for number, _ in groups["certa"]}
     notice = STATE.pop("notice", None) or (CHECK if "failed" in job else None)
-    return render_template("review.html", groups=groups, mix=job["id"], logged=logged(),
+    target = playlist_of(job["source"])
+    have = set(target["faixas"]) if target else set()
+    fresh_songs = sum(r["candidates"][0].uri not in have for _, r in groups["certa"])
+    return render_template("review.html", target=target, have=have, news=fresh_songs,
+                           groups=groups, mix=job["id"], logged=logged(),
                            picked=picked, choices=form or {}, total=len(job["tracks"]),
-                           fresh=fresh, name=job.get("name") or job["title"], default_name=job["title"],
+                           fresh=fresh, name=job.get("name") or (target["nome"] if target else job["title"]), default_name=job["title"],
                            cover=cover_src(job, job.get("cover")), personal=job["personal"], notice=notice,
                            **labels(job))
 
@@ -557,7 +578,15 @@ def create():
     picks = chosen(job["results"], request.form)
     if "done" not in job and not picks:
         return back(PICK_ONE, "/review")
-    return create_once(job, picks, name or job["title"], jpeg)
+    target = None
+    if "done" not in job and (link := request.form.get("destino")):
+        target = playlist_of(job["source"])
+        if not target or target["link"] != link:
+            return back("Essa playlist não está mais disponível para atualizar.", "/review")
+        if set(picks.values()) <= set(target["faixas"]):
+            return back("Nada de novo para adicionar.", "/review")
+        name = name or target["nome"]
+    return create_once(job, picks, name or job["title"], jpeg, target)
 
 
 @app.post("/search")
@@ -601,7 +630,7 @@ def search_by_hand():
     return redirect(here)
 
 
-def create_once(job, picks, name, jpeg):
+def create_once(job, picks, name, jpeg, target=None):
     failures = job.get("failures", 0)
     with CREATE_LOCK:  # um segundo clique espera aqui e recebe o mesmo desfecho
         if "done" in job:
@@ -614,7 +643,9 @@ def create_once(job, picks, name, jpeg):
         if not token:
             return redirect("/review")
         try:
-            job["done"] = make_playlist(token, list(picks.values()), name)
+            uris = list(picks.values())
+            job["done"] = update_playlist(token, uris, name, target) if target else make_playlist(token, uris, name)
+            job["done"]["origem"] = list(job["source"])
             mark_entered(job, picks)
             job["done"]["capas"] = cover_images(job)
             remember(job["done"])
@@ -622,7 +653,8 @@ def create_once(job, picks, name, jpeg):
             if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado
                 job.update(error=error, failures=failures + 1, failed=True)
             raise
-        put_cover(job, jpeg)
+        if jpeg or not target:  # atualizar não troca a capa que a playlist já tem
+            put_cover(job, jpeg)
     return show_done(job, fresh=True)
 
 
@@ -644,6 +676,28 @@ def make_playlist(token, uris, name):
         raise RuntimeError(UNEXPECTED) from failure
     return {"url": url, "id": urlsplit(url).path.rsplit("/", 1)[-1], "name": name,
             "chosen": set(uris), "added": set(uris[:added]), "error": error}
+
+
+def update_playlist(token, uris, name, target):
+    """Acrescenta só o que a playlist ainda não tem."""
+    have = set(target["faixas"])
+    new = [uri for uri in dict.fromkeys(uris) if uri not in have]
+    playlist_id = urlsplit(target["link"]).path.rsplit("/", 1)[-1]
+    error = None
+    try:
+        added = spotify.add_items(token, playlist_id, new)
+    except spotify.PartialError as partial:
+        if partial.status == 401 and not partial.added:
+            raise
+        added, error = partial.added, str(partial)
+    if name != target["nome"]:
+        try:
+            spotify.rename_playlist(token, playlist_id, name)
+        except spotify.SpotifyError:
+            STATE["notice"] = "Não foi possível mudar o nome da playlist."
+            name = target["nome"]
+    return {"url": target["link"], "id": playlist_id, "name": name, "new": added,
+            "chosen": have | set(new), "added": have | set(new[:added]), "error": error}
 
 
 def put_cover(job, jpeg):
@@ -691,6 +745,8 @@ def add():
         try:
             spotify.add_items(token, done["id"], uris)
             done["added"].update(uris)
+            if "new" in done:
+                done["new"] += len(uris)
             done["error"] = None
         except spotify.PartialError as partial:
             done["added"].update(uris[:partial.added])

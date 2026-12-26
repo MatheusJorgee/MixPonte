@@ -8,23 +8,23 @@
 {%- endmacro %}
 
 {# uma versão para escolher: o que muda em relação ao original vem escrito #}
-{% macro option(track, source) -%}
+{% macro option(track, source, has=False) -%}
 <span class="what"><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span>
 {%- if track.seconds %}<span class="meta">{{ track.seconds | mss }}
-{%- if source.seconds %}{% set gap = track.seconds - source.seconds %} · {% if gap | abs <= 5 %}mesma duração{% else %}<em>{{ gap | abs | mss }} {{ "mais longa" if gap > 0 else "mais curta" }}</em>{% endif %}{% endif %}</span>{% endif %}</span>
+{%- if source.seconds %}{% set gap = track.seconds - source.seconds %} · {% if gap | abs <= 5 %}mesma duração{% else %}<em>{{ gap | abs | mss }} {{ "mais longa" if gap > 0 else "mais curta" }}</em>{% endif %}{% endif %}</span>{% endif %}{% if has %}<span class="meta has">Já está na playlist</span>{% endif %}</span>
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
 {% if image %}<img class="thumb" src="{{ image }}" alt="" width="40" height="40" loading="lazy" decoding="async">{% else %}<span class="thumb" style="--h:{{ number * 67 % 360 }}" aria-hidden="true"></span>{% endif %}
 {%- endmacro %}
 
-{% macro certain(items, picked) %}
+{% macro certain(items, picked, have=()) %}
   <ul class="songs">
   {% for number, r in items %}
     <li class="check" style="--i:{{ [loop.index, 12] | min }}">
-      <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}>
+      <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}{% if r.candidates[0].uri in have %} data-has{% endif %}>
         {{ thumb(number, r.candidates[0].image) }}
-        <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span></span></label>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span>{% if r.candidates[0].uri in have %}<span class="meta has">Já está na playlist</span>{% endif %}</span></label>
     </li>
   {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
   {% endfor %}
@@ -60,15 +60,19 @@ document.addEventListener("keydown", event => {
 const create = document.querySelector(".go button");
 function label() { // o botão diz quantas músicas vão
   if (!create) return;
-  const n = document.querySelectorAll('#create input[name="certa"]:checked, #create input[name^="escolha"]:checked:not([value=""])').length;
-  create.textContent = `Criar playlist privada · ${n} ${n === 1 ? "música" : "músicas"}`;
+  const picked = [...document.querySelectorAll('#create input[name="certa"]:checked, #create input[name^="escolha"]:checked:not([value=""])')];
+  const songs = n => `${n} ${n === 1 ? "música" : "músicas"}`;
+  if (create.name !== "destino") return void (create.textContent = `Criar playlist privada · ${songs(picked.length)}`);
+  const n = picked.filter(input => !input.hasAttribute("data-has")).length; // só o que a playlist ainda não tem
+  create.disabled = !n;
+  create.textContent = n ? `Adicionar ${n} ${n === 1 ? "nova" : "novas"} a «${create.dataset.playlist}»` : "Nenhuma música nova";
 }
 label();
 document.getElementById("create")?.addEventListener("change", label);
 document.getElementById("create")?.addEventListener("submit", event => {
   if (event.submitter !== create) return;
   create.classList.add("busy");
-  create.textContent = "Criando a playlist…";
+  create.textContent = create.name === "destino" ? "Adicionando…" : "Criando a playlist…";
 });
 addEventListener("pageshow", event => {
   if (!event.persisted || !create) return;
@@ -78,14 +82,14 @@ addEventListener("pageshow", event => {
 </script>
 {% endmacro %}
 
-{% macro doubtful(items, choices={}) %}
+{% macro doubtful(items, choices={}, have=()) %}
   {% for number, r in items %}
     {% set choice = choices.get("escolha" ~ number, "") %}
     <fieldset id="m{{ number }}">
       <legend>{{ r.source.title }}<span class="meta">{{ origin }}: {{ r.source.artists | join(", ") or "sem artista" }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
       <div class="options">
       {% for c in r.candidates %}{% set mine = choice == loop.index0 | string %}{% if not r.shown or c.uri in r.shown or mine %}
-      <label class="option"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}>{{ thumb(number + loop.index0, c.image) }}{{ option(c, r.source) }}<span class="tick">{{ icon("check") }}</span></label>
+      <label class="option"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}{% if c.uri in have %} data-has{% endif %}>{{ thumb(number + loop.index0, c.image) }}{{ option(c, r.source, c.uri in have) }}<span class="tick">{{ icon("check") }}</span></label>
       {% endif %}{% endfor %}
       <label class="option pass"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular, deixar de fora</span><span class="tick">{{ icon("check") }}</span></label>
       </div>
