@@ -273,12 +273,16 @@ def find(token, track, invertible=False):
 def find_all(token, job):
     """Busca as músicas em paralelo, na ordem da origem; o primeiro erro para as que ainda não começaram."""
     tracks, failed = job["tracks"], threading.Event()
+    covers = job["covers"] = [""] * len(tracks)  # a tela de espera mostra cada capa assim que a busca dela volta
 
-    def work(track):
+    def work(position, track):
         if failed.is_set():  # a fila é em ordem: quem lê os resultados chega ao erro antes desta
             return None
         try:
-            return find(token, track, job["source"][0] == "lista")
+            result = find(token, track, job["source"][0] == "lista")
+            if result["status"] != "nao_encontrada" and result["candidates"]:
+                covers[position] = result["candidates"][0].image
+            return result
         except Exception:
             failed.set()
             raise
@@ -290,12 +294,13 @@ def find_all(token, job):
     try:
         with ThreadPoolExecutor(SEARCH_WORKERS) as pool:
             results = []
-            for number, future in enumerate([pool.submit(work, track) for track in tracks], 1):
+            for number, future in enumerate([pool.submit(work, position, track) for position, track in enumerate(tracks)], 1):
                 report(number)
                 results.append(future.result())
             return results
     finally:
         job.pop("progress", None)
+        job.pop("covers", None)
         save_searches()  # também depois de um erro: a nova tentativa não repete o que já achou
 
 
@@ -462,12 +467,15 @@ def review():
 def progress():
     """Só leitura: em que música a busca de GET /review está; {} quando não há busca.
 
-    Com ?desde=N vêm também os títulos da N-ésima em diante, até a atual."""
+    Com ?desde=N vêm também os títulos da N-ésima em diante, até a atual, e as capas desde seis antes,
+    porque a capa só chega depois que a busca daquela música volta."""
     job = STATE.get("job", {})
     found = {} if "stale" in job else job.get("progress", {})
     since = request.args.get("desde", type=int)
     if found and since is not None:
-        found = {**found, "titles": [t.title for t in job["tracks"][max(0, since):found["current"]]]}
+        covers = job.get("covers", [])[max(0, since - 6):found["current"]]
+        found = {**found, "titles": [t.title for t in job["tracks"][max(0, since):found["current"]]],
+                 "covers": [url if url.startswith(COVER_HOSTS) else "" for url in covers]}
     return found, {"Cache-Control": "no-store"}
 
 

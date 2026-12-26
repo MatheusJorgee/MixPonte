@@ -1473,3 +1473,11 @@ def test_inicio_mostra_as_playlists_e_so_capas_de_hosts_conhecidos(client, fake)
 def test_inicio_nao_escreve_marcacao_na_tela(client):
     html = client.get("/").text
     assert html.count("<figure><svg") >= 8 and "&lt;figure" not in html
+
+
+def test_progresso_entrega_so_capas_do_spotify(client, monkeypatch):
+    tracks = [web.Track(name, ["A"], 100) for name in ["um", "dois"]]
+    monkeypatch.setitem(web.STATE, "job", {"tracks": tracks, "progress": {"current": 2, "total": 2, "title": "dois"},
+                                           "covers": ["https://i.scdn.co/image/x", "http://outro/y"]})
+    found = client.get("/progress?desde=0").get_json()
+    assert found["titles"] == ["um", "dois"] and found["covers"] == ["https://i.scdn.co/image/x", ""]

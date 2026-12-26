@@ -15,23 +15,35 @@
 // quem busca é /review?buscar=1; esta página fica à vista até a prévia chegar
 (() => {
   const live = document.getElementById("live"), bar = document.getElementById("bar"), count = document.getElementById("count");
+  const rows = new Map(); // posição na lista → linha na tela
   let seen = 0, asking = false;
   async function follow() {
     if (asking) return;
     asking = true;
     try {
-      const now = await (await fetch(`/progress?desde=${seen}`)).json();
+      const asked = seen, now = await (await fetch(`/progress?desde=${asked}`)).json();
       if (now.total) {
-        now.titles.slice(-6).forEach((title, i) => {
+        const shown = now.titles.slice(-6), first = asked + now.titles.length - shown.length;
+        shown.forEach((title, i) => {
           const row = document.createElement("li"), art = document.createElement("span"), name = document.createElement("span");
           art.className = "thumb";
-          art.style.setProperty("--h", (seen + i) * 67 % 360);
+          art.style.setProperty("--h", (first + i) * 67 % 360);
           name.textContent = title;
           row.style.animationDelay = `${i * 50}ms`;
           row.append(art, name);
           live.append(row);
+          rows.set(first + i, row);
         });
         while (live.children.length > 6) live.firstChild.remove();
+        now.covers.forEach((url, i) => {
+          const row = rows.get(Math.max(0, asked - 6) + i);
+          if (!url || !row || row.querySelector("img")) return;
+          const image = new Image();
+          image.className = "thumb";
+          image.alt = "";
+          image.onload = () => row.firstElementChild.replaceWith(image);
+          image.src = url;
+        });
         seen = Math.max(seen, now.current);
         bar.value = now.current - 1;
         count.textContent = now.current;
