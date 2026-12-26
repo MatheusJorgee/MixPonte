@@ -150,7 +150,7 @@ def search(token, query):
                  params={"type": "track", "limit": 10, "q": query[:250]})
     with _complete():
         return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"],
-                      ((t.get("album") or {}).get("images") or [{}])[-1].get("url", ""))  # a última é a menor
+                      ((t.get("album") or {}).get("images") or [{}])[-2:][0].get("url", ""))  # vêm da maior para a menor: a penúltima é a média
                 for t in body["tracks"]["items"] if t]
 
 

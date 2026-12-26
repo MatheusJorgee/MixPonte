@@ -1,9 +1,17 @@
+{% from "icons.html" import icon %}
 {% macro verdict(got, total) -%}
 {{ "todas" if got == total else "quase tudo" if got * 5 >= total * 4 else "mais da metade" if got * 2 >= total else "poucas" if got else "nenhuma" }}
 {%- endmacro %}
 
 {% macro song(track, source=None) -%}
 <span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}{% if source and source.seconds and (source.seconds - track.seconds) | abs > 5 %} · YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% elif track.seconds %} · {{ track.seconds | mss }}{% endif %}</span></span>
+{%- endmacro %}
+
+{# uma versão para escolher: o que muda em relação ao original vem escrito #}
+{% macro option(track, source) -%}
+<span class="what"><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span>
+{%- if track.seconds %}<span class="meta">{{ track.seconds | mss }}
+{%- if source.seconds %}{% set gap = track.seconds - source.seconds %} · {% if gap | abs <= 5 %}mesma duração{% else %}<em>{{ gap | abs | mss }} {{ "mais longa" if gap > 0 else "mais curta" }}</em>{% endif %}{% endif %}</span>{% endif %}</span>
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
@@ -75,11 +83,11 @@ addEventListener("pageshow", event => {
     {% set choice = choices.get("escolha" ~ number, "") %}
     <fieldset id="m{{ number }}">
       <legend>{{ r.source.title }}<span class="meta">{{ origin }}: {{ r.source.artists | join(", ") or "sem artista" }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
-      <div class="chips">
+      <div class="options">
       {% for c in r.candidates %}{% set mine = choice == loop.index0 | string %}{% if not r.shown or c.uri in r.shown or mine %}
-      <label class="chip"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}>{{ song(c, r.source) }}</label>
+      <label class="option"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}>{{ thumb(number + loop.index0, c.image) }}{{ option(c, r.source) }}<span class="tick">{{ icon("check") }}</span></label>
       {% endif %}{% endfor %}
-      <label class="chip"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular</span></label>
+      <label class="option pass"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular, deixar de fora</span><span class="tick">{{ icon("check") }}</span></label>
       </div>
       {{ by_hand(number, r, choices) }}
     </fieldset>

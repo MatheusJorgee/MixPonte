@@ -1109,7 +1109,7 @@ def hand(client, mix, number=2, text="outro nome", **data):
 def options(html, number):
     """[(valor, marcado, título)] das opções de uma música."""
     return [(value, bool(on), title) for value, on, title in re.findall(
-        rf'name="escolha{number}" value="(\d+)"( checked)?><span><strong>(.*?)</strong>', html)]
+        rf'name="escolha{number}" value="(\d+)"( checked)?>(?:<img[^>]*>|<span class="thumb"[^>]*></span>)<span class="what"><strong>(.*?)</strong>', html)]
 
 
 def test_buscar_a_mao_na_previa_nao_perde_as_escolhas(client, fake, by_hand):
