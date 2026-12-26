@@ -75,11 +75,15 @@ body:has(.hero) .sky { height:100vh; height:100svh; }
 .covers { position:absolute; inset:0 0 auto; height:100vh; height:100svh; overflow:hidden; pointer-events:none; }
 .float { position:absolute; width:clamp(9rem, 13.5vw, 14rem); animation:float 9s ease-in-out infinite alternate; }
 @keyframes float { from { transform:translateY(-.6rem); } to { transform:translateY(.9rem); } }
-.float svg { display:block; width:100%; height:auto; border-radius:14px; box-shadow:0 1.5rem 3.5rem rgba(0,0,0,.45); transform:rotate(var(--tilt)); transition:transform .5s var(--out); pointer-events:auto; }
-.float svg:hover { transform:rotate(0) scale(1.07); }
-.float text { font:600 15px var(--display); letter-spacing:-.02em; fill:#fff6f0; }
-.float:nth-child(1) { left:-2.5rem; top:36%; --tilt:-7deg; }
-.float:nth-child(2) { right:-2.5rem; top:34%; --tilt:7deg; animation-duration:11s; animation-direction:alternate-reverse; }
+.float[hidden] { display:none; }
+.float figure { margin:0; overflow:hidden; border-radius:14px; background:var(--card); box-shadow:0 1.5rem 3.5rem rgba(0,0,0,.45); transform:rotate(var(--tilt)); transition:transform .5s var(--out); pointer-events:auto; }
+.float figure:hover { transform:rotate(0) scale(1.07); }
+.float img { display:block; width:100%; aspect-ratio:1; object-fit:cover; }
+.float figcaption { padding:.55rem .75rem .65rem; text-align:left; font-size:.8125rem; line-height:1.35; }
+.float figcaption > * { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.float figcaption span { color:var(--soft); }
+.float:nth-child(1) { left:2rem; top:36%; --tilt:-7deg; }
+.float:nth-child(2) { right:2rem; top:34%; --tilt:7deg; animation-duration:11s; animation-direction:alternate-reverse; }
 .float:nth-child(3) { left:9%; top:9%; width:clamp(7rem, 9vw, 9.5rem); --tilt:5deg; animation-duration:12s; }
 .float:nth-child(4) { right:9%; top:70%; width:clamp(7rem, 9vw, 9.5rem); --tilt:-5deg; animation-duration:10s; }
 
@@ -183,6 +187,7 @@ fieldset, .songs > li { scroll-margin-top:1rem; }
 
 @media (max-width:90rem) { /* sem espaço dos lados: duas capas espiam no alto */
   .float { width:clamp(5.5rem, 12vw, 8.5rem); } .float:nth-child(n+3) { display:none; }
+  .float figcaption { display:none; }
   .float:nth-child(1) { left:-1.75rem; top:6rem; } .float:nth-child(2) { right:-1.75rem; top:5rem; }
 }
 

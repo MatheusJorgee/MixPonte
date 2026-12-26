@@ -1468,3 +1468,16 @@ def test_inicio_mostra_as_playlists_e_so_capas_de_hosts_conhecidos(client, fake)
     html = client.get("/").text
     assert "Suas playlists" in html and "Forró &lt;b&gt;" in html
     assert 'src="https://i.scdn.co/image/x"' in html and "javascript:alert" not in html
+
+
+def test_top_le_uma_vez_guarda_e_falha_sem_derrubar(client, monkeypatch):
+    calls = []
+    song = {"title": "T", "artist": "A", "cover": "https://i.ytimg.com/vi/x/hqdefault.jpg"}
+    monkeypatch.setattr(web, "TOP", {"at": 0.0, "songs": []})
+    monkeypatch.setattr(web, "top_songs", lambda: calls.append(1) or [song])
+    assert client.get("/top").get_json() == [song]
+    assert client.get("/top").get_json() == [song]
+    assert len(calls) == 1
+    monkeypatch.setattr(web, "TOP", {"at": 0.0, "songs": []})
+    monkeypatch.setattr(web, "top_songs", lambda: 1 / 0)
+    assert client.get("/top").get_json() == []

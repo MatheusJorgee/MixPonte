@@ -115,3 +115,18 @@ def read_playlist(playlist_id, client=None):
         note = f"A playlist tem mais de {LIMIT} músicas; usei só as {LIMIT} primeiras."
     return (str(data.get("title") or "Playlist do YouTube"), tracks,
             video if re.fullmatch(VIDEO, video) else None, note)
+
+
+TOP_PLAYLIST = "PL4fGSI1pDJn4Gs2meaJRo9O8PNYvhjHIg"  # "Top 100 vídeos de música — Brasil", do YouTube Charts
+
+
+def top_songs(client=None):
+    """O Top 100 do Brasil, para enfeitar o início; só o que tem capa do próprio YouTube."""
+    client = client or YTMusic(language="pt", location="BR")
+    songs = []
+    for track in client.get_playlist(TOP_PLAYLIST, limit=100)["tracks"]:
+        cover = (track.get("thumbnails") or [{}])[-1].get("url", "")
+        if cover.startswith("https://i.ytimg.com/") and track.get("title"):
+            artists = ", ".join(a["name"] for a in track.get("artists") or [])
+            songs.append({"title": track["title"], "artist": artists, "cover": cover})
+    return songs
