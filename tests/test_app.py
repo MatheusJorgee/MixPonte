@@ -1257,7 +1257,7 @@ def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
     assert (link, name) == ("https://open.spotify.com/playlist/abc", "Mix: Timidez")
     assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d · 2 músicas", details)
     saved = web.HISTORY_FILE.read_text(encoding="utf-8")
-    assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade"} and "token" not in saved
+    assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade", "capas"} and "token" not in saved
     # nome e quantidade acompanham a playlist, sem repetir a linha
     post(client, "/rename", mix=mix, name="Forró <b>")
     post(client, "/add", mix=mix, escolha1="0")
@@ -1459,3 +1459,12 @@ def test_titulo_da_pagina_inicial_vem_completo_sem_javascript(client):
 
 def test_sem_nome_nem_material_de_outra_marca(client):
     assert "suno" not in client.get("/").text.lower()
+
+
+def test_inicio_mostra_as_playlists_e_so_capas_de_hosts_conhecidos(client, fake):
+    web.HISTORY_FILE.write_text(json.dumps({"data": "2026-12-25T10:00:00", "nome": "Forró <b>", "quantidade": 3,
+                                            "link": "https://open.spotify.com/playlist/abc",
+                                            "capas": ["https://i.scdn.co/image/x", "javascript:alert(1)", 7]}), encoding="utf-8")
+    html = client.get("/").text
+    assert "Suas playlists" in html and "Forró &lt;b&gt;" in html
+    assert 'src="https://i.scdn.co/image/x"' in html and "javascript:alert" not in html

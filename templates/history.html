@@ -1,14 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Histórico{% endblock %}
+{% from "shelf.html" import cards %}
+{% block title %}Minhas playlists{% endblock %}
 {% block main %}
-<h1>Histórico</h1>
+<h1>Minhas playlists</h1>
 {% if entries %}
-<ul class="history">
-{% for entry in entries %}<li><a href="{{ entry.link }}">{{ entry.nome }}</a><span class="meta">{{ entry.data }} · {{ entry.quantidade }} música{{ "" if entry.quantidade == 1 else "s" }}</span></li>
-{% endfor %}
-</ul>
+{{ cards(entries) }}
 {% else %}
 <p>Nenhuma playlist criada por aqui ainda.</p>
 {% endif %}
-<p><a href="/">Levar outra lista</a></p>
+<p><a class="button" href="/">Levar outra lista</a></p>
 {% endblock %}

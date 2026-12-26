@@ -50,7 +50,7 @@ input[type=checkbox], input[type=radio] { width:1.15rem; height:1.15rem; margin:
 .sky i:nth-child(3) { --c:#1d1d22; width:40rem; height:34rem; right:4%; top:-10rem; }
 .sky i:nth-child(4) { --c:#26262b; width:44rem; height:44rem; right:-24rem; top:-14rem; }
 .sky::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(13,13,15,0), rgba(13,13,15,.22) 45%, rgba(13,13,15,.86) 84%, var(--paper)); }
-body:has(.hero) .sky { height:100%; }
+body:has(.hero) .sky { height:100vh; height:100svh; }
 .sky i { animation:drift 24s ease-in-out infinite alternate; }
 .sky i:nth-child(even) { animation-duration:31s; animation-direction:alternate-reverse; }
 @keyframes drift { from { transform:translate(-5%, -3%) scale(.95); } to { transform:translate(7%, 6%) scale(1.12); } }
@@ -72,7 +72,7 @@ body:has(.hero) .sky { height:100%; }
 .tries button:hover { background:var(--raise); filter:none; transform:translateY(-2px); }
 
 /* capas flutuando: o quadro flutua, a capa de dentro responde ao mouse */
-.covers { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.covers { position:absolute; inset:0 0 auto; height:100vh; height:100svh; overflow:hidden; pointer-events:none; }
 .float { position:absolute; width:clamp(9rem, 13.5vw, 14rem); animation:float 9s ease-in-out infinite alternate; }
 @keyframes float { from { transform:translateY(-.6rem); } to { transform:translateY(.9rem); } }
 .float svg { display:block; width:100%; height:auto; border-radius:14px; box-shadow:0 1.5rem 3.5rem rgba(0,0,0,.45); transform:rotate(var(--tilt)); transition:transform .5s var(--out); pointer-events:auto; }
@@ -171,9 +171,7 @@ legend { padding:0; margin-bottom:.4rem; font-weight:600; }
 .chip > span { min-width:0; }
 .chip:hover, .chip:has(:checked) { background:var(--raise); }
 .chip:has(:focus-visible) { outline:3px solid var(--ink); outline-offset:2px; }
-.history { list-style:none; margin:2rem 0; padding:.75rem 1.25rem; background:rgba(26,26,30,.82); border-radius:1.6rem; }
 main > p > a, #home a:not(.button) { color:var(--ink); }
-.history li { padding:.6rem 0; }
 .hand { margin-top:.5rem; }
 .songs .hand { grid-column:3 / -1; margin:-.4rem 0 .4rem; }
 .hand summary { width:fit-content; padding:.4rem 0; color:var(--soft); font-size:.875rem; cursor:pointer; touch-action:manipulation; }
@@ -183,7 +181,7 @@ main > p > a, #home a:not(.button) { color:var(--ink); }
 .hand p { margin:.5rem 0; }
 fieldset, .songs > li { scroll-margin-top:1rem; }
 
-@media (max-width:75rem) { /* sem espaço dos lados: duas capas espiam no alto */
+@media (max-width:90rem) { /* sem espaço dos lados: duas capas espiam no alto */
   .float { width:clamp(5.5rem, 12vw, 8.5rem); } .float:nth-child(n+3) { display:none; }
   .float:nth-child(1) { left:-1.75rem; top:6rem; } .float:nth-child(2) { right:-1.75rem; top:5rem; }
 }
@@ -192,11 +190,69 @@ fieldset, .songs > li { scroll-margin-top:1rem; }
   .head { grid-template-columns:minmax(0,1fr); grid-template-areas:"cover" "name" "actions"; grid-template-rows:auto; padding:1rem; }
   .art-cell { max-width:9rem; }
   .hero { padding-top:5rem; }
+  .top a span, .top button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .top a[aria-current] span { position:static; width:auto; height:auto; clip-path:none; }
+  .steps, .kinds { grid-template-columns:1fr; }
   .bot { padding-left:0; }
   .bot > .mark { position:static; margin-bottom:.75rem; }
   .prompt .meta { visibility:hidden; }
   .songs > li { grid-template-columns:1.5rem 2.5rem minmax(0,1fr) auto; gap:.6rem; padding:.45rem .25rem; }
 }
+/* navegação: item ativo vira pílula */
+.icon { width:1.35rem; height:1.35rem; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.top { gap:.35rem; }
+.top a, button.quiet { display:flex; align-items:center; gap:.65rem; min-height:2.75rem; min-width:2.75rem; justify-content:center; padding:.5rem .85rem; border-radius:99px; color:var(--soft); text-decoration:none; }
+.top a:hover, button.quiet:hover { background:var(--card); color:var(--ink); text-decoration:none; }
+.top a[aria-current] { background:var(--raise); color:var(--ink); }
+.top form { display:flex; }
+@media (min-width:60rem) {
+  body { padding-left:15rem; }
+  header { position:fixed; z-index:3; inset:0 auto 0 0; width:15rem; margin:0; padding:1.25rem .85rem; flex-direction:column; flex-wrap:nowrap; justify-content:flex-start; align-items:stretch; gap:2rem; background:var(--card); border-right:1px solid var(--raise); }
+  header .brand { padding:0 .85rem; }
+  .top { flex:1; flex-direction:column; align-items:stretch; }
+  .top a, .top button.quiet { justify-content:flex-start; width:100%; white-space:nowrap; font-size:.9rem; }
+  .top a:hover, .top button.quiet:hover { background:var(--raise); }
+  .top form { margin-top:auto; }
+  .sky, .covers { left:15rem; }
+  main { padding-top:1.5rem; }
+  #still { right:1.5rem; }
+}
+
+/* estante */
+.shelf { display:grid; grid-template-columns:repeat(auto-fill, minmax(9.5rem, 1fr)); gap:1rem; list-style:none; margin:1.25rem 0 2rem; padding:0; }
+.shelf li { position:relative; display:flex; flex-direction:column; min-width:0; padding:.6rem .6rem .8rem; background:var(--card); border-radius:16px; transition:transform .25s var(--out), background .25s; }
+.shelf li:hover { background:var(--raise); transform:translateY(-4px); }
+.shelf a { color:var(--ink); font-weight:600; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shelf a::after { content:""; position:absolute; inset:0; border-radius:16px; }
+.tile { order:-1; display:grid; aspect-ratio:1; margin-bottom:.6rem; overflow:hidden; border-radius:10px; background:linear-gradient(140deg, hsl(var(--h) 55% 52%), hsl(calc(var(--h) + 70) 50% 22%)); }
+.tile img { width:100%; height:100%; min-height:0; object-fit:cover; }
+.tile.four { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; }
+
+/* abaixo do campo */
+.hero { flex:none; min-height:calc(100svh - 9rem); }
+.more { position:relative; z-index:1; width:100%; max-width:54rem; margin:0 auto; }
+.more section { margin-bottom:4rem; animation:rise linear both; animation-timeline:view(); animation-range:entry 0% entry 45%; }
+.more h2 { margin:0 0 1rem; }
+.title { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.5rem; }
+.steps, .kinds { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:1rem; list-style:none; margin:0; padding:0; }
+.steps li, .kinds li { padding:1.25rem; background:var(--card); border-radius:16px; }
+.steps b { display:block; margin-bottom:.5rem; color:var(--soft); font:300 2.5rem/1 var(--display); }
+.kinds { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.kinds li { display:flex; gap:.85rem; }
+.faq details { border-bottom:1px solid var(--raise); }
+.faq summary { display:flex; justify-content:space-between; gap:1rem; align-items:center; min-height:3.25rem; font-weight:600; cursor:pointer; list-style:none; }
+.faq summary::after { content:"+"; color:var(--accent); font-size:1.5rem; font-weight:300; transition:transform .2s var(--out); }
+.faq details[open] summary::after { transform:rotate(45deg); }
+.faq p { margin:0 0 1.25rem; color:var(--soft); }
+footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--soft); font-size:.875rem; }
+.talking .more { display:none; }
+
+/* acabamento: a capa continua a mesma da prévia para o resultado, e o sucesso se desenha */
+.art { view-transition-name:capa; }
+.done-mark { width:3.5rem; height:3.5rem; fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.fresh .done-mark * { stroke-dasharray:100; animation:draw .9s .2s var(--out) backwards; }
+@keyframes draw { from { stroke-dashoffset:100; } }
+
 @media (prefers-reduced-motion:reduce) {
   *, ::before, ::after { animation:none !important; transition:none !important; }
   @view-transition { navigation:none; }
@@ -206,13 +262,16 @@ fieldset, .songs > li { scroll-margin-top:1rem; }
 {% block head %}{% endblock %}
 </head>
 {% from "chat.html" import mark %}
+{% from "icons.html" import icon %}
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 {% block covers %}{% endblock %}
 <a class="skip" href="#main">Pular para o conteúdo</a>
 <header><a class="brand" href="/" translate="no">{{ mark() }}MixPonte</a>
-<div class="top"><a href="/historico">Histórico</a>
-{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sair ou trocar de conta</button></form>{% endif %}</div>
+<nav class="top" aria-label="Principal">
+<a href="/"{% if request.path == "/" %} aria-current="page"{% endif %}>{{ icon("home") }}<span>Início</span></a>
+<a href="/historico"{% if request.path == "/historico" %} aria-current="page"{% endif %}>{{ icon("library") }}<span>Minhas playlists</span></a>
+{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet" title="Sair ou trocar de conta">{{ icon("out") }}<span>Sair ou trocar de conta</span></button></form>{% endif %}</nav>
 </header>
 <main id="main" class="{% block layout %}{% endblock %}">
 {% block notice %}{% if notice %}<p class="notice" role="alert">{{ notice }}</p>{% endif %}{% endblock %}

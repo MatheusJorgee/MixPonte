@@ -1,0 +1,8 @@
+{# Playlists já criadas. O link cobre o cartão inteiro; a capa vem depois no HTML e sobe pelo CSS. #}
+{% macro cards(entries) %}
+<ul class="shelf">
+{% for entry in entries %}<li><a href="{{ entry.link }}">{{ entry.nome }}</a><span class="meta">{{ entry.data }} · {{ entry.quantidade }} música{{ "" if entry.quantidade == 1 else "s" }}</span>
+<span class="tile{% if entry.capas and entry.capas | length >= 4 %} four{% endif %}" style="--h:{{ (entry.link | length * 7 + loop.revindex * 67) % 360 }}" aria-hidden="true">{% if entry.capas %}{% for src in (entry.capas if entry.capas | length >= 4 else entry.capas[:1]) %}<img src="{{ src }}" alt="" loading="lazy" decoding="async">{% endfor %}{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% endmacro %}

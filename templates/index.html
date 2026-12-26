@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "chat.html" import me, mark %}
+{% from "shelf.html" import cards %}
+{% from "icons.html" import icon %}
 {% block layout %}hero{% endblock %}
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
@@ -101,5 +103,30 @@
 </script>
 {% endblock %}
 {% block after %}
+<div class="more">
+{% if history %}
+<section aria-labelledby="yours"><div class="title"><h2 id="yours">Suas playlists</h2><a href="/historico">Ver todas</a></div>{{ cards(history) }}</section>
+{% endif %}
+<section aria-labelledby="how"><h2 id="how">Como funciona</h2>
+<ol class="steps">
+<li><b>1</b><strong>Mande</strong><span class="meta">Um link do YouTube, uma lista ou o nome de uma música.</span></li>
+<li><b>2</b><strong>Confira</strong><span class="meta">Você vê o que foi achado e decide as dúvidas.</span></li>
+<li><b>3</b><strong>Crie</strong><span class="meta">A playlist aparece privada na sua conta do Spotify.</span></li>
+</ol></section>
+<section aria-labelledby="kinds"><h2 id="kinds">O que dá para mandar</h2>
+<ul class="kinds">
+<li>{{ icon("play") }}<span><strong>Vídeo ou mix</strong><span class="meta">O link de um vídeo traz o mix dele.</span></span></li>
+<li>{{ icon("library") }}<span><strong>Playlist ou álbum</strong><span class="meta">Do YouTube ou do YouTube Music, até 100 músicas.</span></span></li>
+<li>{{ icon("list") }}<span><strong>Lista de texto</strong><span class="meta">Uma música por linha, como “Artista - Música”.</span></span></li>
+<li>{{ icon("note") }}<span><strong>Nome de uma música</strong><span class="meta">Ela e o mix que vem junto.</span></span></li>
+</ul></section>
+<section class="faq" aria-labelledby="faq"><h2 id="faq">Perguntas</h2>
+<details><summary>Algo é criado sem eu confirmar?</summary><p>Não. Primeiro aparece a prévia; a playlist só é criada quando você aperta o botão.</p></details>
+<details><summary>A playlist fica pública?</summary><p>Não, ela é sempre criada como privada.</p></details>
+<details><summary>E se uma música não for encontrada?</summary><p>Ela aparece separada. Você pode buscar por outro nome e baixar a lista original em .txt ou .csv.</p></details>
+<details><summary>O que o app faz na minha conta?</summary><p>Cria e edita playlists privadas e envia a capa que você escolher.</p></details>
+</section>
+<footer>MixPonte roda neste computador. O histórico fica guardado aqui.</footer>
+</div>
 <input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
 {% endblock %}

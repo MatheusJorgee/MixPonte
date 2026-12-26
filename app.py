@@ -89,7 +89,7 @@ def page(**context):
     context.setdefault("notice", notice)
     job = STATE.get("job")
     return render_template("index.html", retry=bool(job) and not {"done", "stale"} & job.keys(),
-                           logged=logged(), **context)
+                           logged=logged(), history=read_history()[:8], **context)
 
 
 def back(notice, url="/"):
@@ -329,10 +329,24 @@ def log_results(results):
         app.logger.warning("Não foi possível gravar o registro de resultados")
 
 
+COVER_HOSTS = ("https://i.scdn.co/", "https://i.ytimg.com/", "https://mosaic.scdn.co/")
+
+
+def cover_images(job):
+    """Capas para a estante: a do vídeo, ou até quatro dos álbuns que entraram."""
+    if job["video"]:
+        return [thumbnail(job["video"])]
+    added = job["done"]["added"]
+    images = [c.image for r in job["results"] for c in r["candidates"] if c.uri in added and c.image]
+    return list(dict.fromkeys(images))[:4]
+
+
 def remember(done):
     """Uma linha a cada criação ou mudança; na leitura vale a última de cada playlist."""
     entry = {"data": datetime.now().isoformat(timespec="seconds"), "nome": done["name"], "link": done["url"],
              "quantidade": len(done["added"])}
+    if done.get("capas"):
+        entry["capas"] = done["capas"]
     try:
         with HISTORY_FILE.open("a", encoding="utf-8") as file:
             file.write("\n" + json.dumps(entry))  # quebra antes: a última linha pode estar pela metade
@@ -358,6 +372,9 @@ def read_history():
         if valid:
             date = entries[link]["data"] if link in entries else date  # a data é a da criação
             entries[link] = {"data": date, "nome": name, "link": link, "quantidade": count}
+            covers = entry.get("capas")
+            if isinstance(covers, list):
+                entries[link]["capas"] = [c for c in covers if isinstance(c, str) and c.startswith(COVER_HOSTS)][:4]
     return list(entries.values())[::-1]
 
 
@@ -591,6 +608,7 @@ def create_once(job, picks, name, jpeg):
         try:
             job["done"] = make_playlist(token, list(picks.values()), name)
             mark_entered(job, picks)
+            job["done"]["capas"] = cover_images(job)
             remember(job["done"])
         except Exception as error:
             if getattr(error, "status", None) != 401:  # 401 não criou nada; o resto pode ter criado

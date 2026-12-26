@@ -9,6 +9,7 @@
 <div{% if fresh %} class="fresh"{% endif %}>
 <div class="bot">{{ mark() }}
 {% set got = done.added | length %}
+{% if not incomplete %}<svg class="done-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" pathLength="100"/><path d="m14 25 7 7 14-15" pathLength="100"/></svg>{% endif %}
 <h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist privada criada{% endif %} · {{ verdict(got, total) }}</span><strong>{{ got }} <small>de {{ total }}</small></strong></h1>
 <div class="head">
   <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
