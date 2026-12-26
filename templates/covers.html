@@ -1,7 +1,7 @@
 {# Capas do Top 100 Brasil (YouTube) trocando de lugar em lugar; só decoração. #}
 <div class="covers" aria-hidden="true">
 {%- for _ in range(4) %}
-<div class="float" hidden><figure><img alt="" referrerpolicy="no-referrer"><figcaption><strong></strong><span></span></figcaption></figure></div>
+<div class="float" hidden><figure><figcaption><strong></strong><span></span></figcaption></figure></div>
 {%- endfor %}
 </div>
 <script>
@@ -14,9 +14,11 @@
   // só troca depois que a capa nova chegou, para o quadro não piscar vazio
   function show(slot) {
     const song = songs[next++ % songs.length], image = new Image();
+    image.alt = "";
     image.referrerPolicy = "no-referrer";
     image.onload = () => {
-      slot.querySelector("img").src = song.cover;
+      slot.querySelector("img")?.remove();
+      slot.querySelector("figure").prepend(image);
       slot.querySelector("strong").textContent = song.title;
       slot.querySelector("span").textContent = song.artist;
       slot.hidden = false;
