@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "chat.html" import me, mark %}
 {% from "shelf.html" import cards %}
+{% from "icons.html" import icon %}
 {% block layout %}hero{% endblock %}
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
@@ -17,9 +18,9 @@
   <button><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 19V4M4 10.5 11 3.5l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Buscar</span></button>
 </form>
 <div class="tries" id="tries" role="group" aria-label="Exemplos para preencher o campo" hidden>
-  <button type="button" value="Evidências - Chitãozinho &amp; Xororó">Evidências</button>
-  <button type="button" value="Falamansa - Xote da Alegria&#10;Alceu Valença - Anunciação&#10;Tim Maia - Gostava Tanto de Você">Uma lista de 3 músicas</button>
-  <button type="button" value="https://youtube.com/playlist?list=RDctETsCsIRgk">Um mix do YouTube</button>
+  <button type="button" value="Evidências - Chitãozinho &amp; Xororó">{{ icon("note") }}Evidências</button>
+  <button type="button" value="Falamansa - Xote da Alegria&#10;Alceu Valença - Anunciação&#10;Tim Maia - Gostava Tanto de Você">{{ icon("list") }}Uma lista de 3 músicas</button>
+  <button type="button" value="https://youtube.com/playlist?list=RDctETsCsIRgk">{{ icon("play") }}Um mix do YouTube</button>
 </div>
 <noscript><p>A busca pode levar um minuto. Aguarde a página carregar.</p></noscript>
 </div>
@@ -67,8 +68,9 @@
   const tries = document.getElementById("tries");
   tries.hidden = false;
   tries.addEventListener("click", event => {
-    if (!event.target.value) return;
-    text.value = event.target.value;
+    const chip = event.target.closest("button");
+    if (!chip) return;
+    text.value = chip.value;
     grow();
     text.focus();
   });
