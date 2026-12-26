@@ -236,8 +236,8 @@ html { scroll-behavior:smooth; }
 /* os três passos */
 .step { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:center; gap:2rem 3rem; min-height:22rem; padding:3rem 0; border-top:1px solid rgba(255,255,255,.1); }
 .step.flip .tell { order:2; } .step.flip { grid-template-columns:minmax(0,7fr) minmax(0,5fr); }
-.tell b { display:block; font:400 4.5rem/1 var(--serif); color:var(--accent); }
-.tell h3 { margin:.5rem 0 .75rem; font:600 clamp(1.6rem, 3vw, 2.2rem)/1.15 var(--serif); }
+.tell b { display:block; font:700 4.5rem/1 var(--display); color:var(--accent); }
+.tell h3 { margin:.5rem 0 .75rem; letter-spacing:-.025em; font:700 clamp(1.6rem, 3vw, 2.2rem)/1.15 var(--display); }
 .tell p { margin:0; color:var(--soft); font-size:1.1rem; }
 .scene { position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; gap:1rem; min-width:0; margin:0; animation:arrive linear both; animation-timeline:view(); animation-range:entry 0% entry 70%; }
 .scene::before { content:""; position:absolute; z-index:-1; inset:-3rem -2rem; background:radial-gradient(closest-side, var(--glow, #5b3fd6), transparent); opacity:.35; }
@@ -253,7 +253,7 @@ html { scroll-behavior:smooth; }
 
 .sum { font-size:1.15rem; color:var(--soft); }
 .sum strong { font:600 5rem/1 var(--display); letter-spacing:-.05em; color:var(--ink); }
-.which { font:600 1.4rem var(--serif); }
+.which { font:600 1.4rem var(--display); }
 .pair { display:flex; justify-content:center; gap:1.5rem; width:100%; }
 .side { display:flex; flex-direction:column; align-items:center; gap:.75rem; width:min(12rem, 45%); animation:choose 6s var(--out) infinite; }
 .side + .side { animation-delay:-3s; }
@@ -269,7 +269,7 @@ html { scroll-behavior:smooth; }
 .record .lp svg { width:38%; height:auto; border-radius:50%; }
 .jacket { position:relative; display:grid; grid-template-columns:1fr 1fr; overflow:hidden; border-radius:14px; box-shadow:1rem 1.5rem 3.5rem rgba(0,0,0,.55); }
 .jacket svg { display:block; width:100%; height:auto; }
-.title-of { text-align:center; font:600 1.5rem var(--serif); }
+.title-of { text-align:center; font:600 1.5rem var(--display); }
 .title-of small { display:block; font:400 .875rem "Segoe UI",system-ui,sans-serif; color:var(--soft); }
 
 @media (max-width:40rem) {
@@ -316,9 +316,9 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
   #still { display:none; }
 }
 
-/* direção A + B: títulos de capa de disco, o disco que sai da capa, a capa pintando o fundo, painéis de vidro */
-:root { --serif:"Sitka Display","Sitka",Georgia,serif; }
-h1, h2, .how, .title-of, legend, .name input[type=text], .shelf a, .say { font-family:var(--serif); letter-spacing:-.01em; }
+/* direção A + B: o disco que sai da capa, a capa pintando o fundo, painéis de vidro */
+h1, h2, .how, .title-of, legend, .name input[type=text], .shelf a, .say { font-family:var(--display); letter-spacing:-.025em; }
+h1, h2, .how, .name input[type=text], .say { font-weight:700; }
 .hero h1 { letter-spacing:-.025em; }
 .score > span, legend .meta { font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; letter-spacing:0; }
 
@@ -345,7 +345,7 @@ body:has(.aura) .sky { display:none; }
 fieldset legend + * { clear:both; }
 .group { margin-top:2.5rem; } .group > summary { margin:0; }
 .songs > li + li { border-top:1px solid rgba(255,255,255,.1); border-radius:0; }
-.songs > li > .num { font:1.15rem var(--serif); }
+.songs > li > .num { font:1.15rem var(--display); }
 
 .float::before { content:""; position:absolute; z-index:-1; top:4%; right:-28%; width:88%; animation:spin 9s linear infinite; }
 body:has(#still:checked) .float::before { animation-play-state:paused; }
