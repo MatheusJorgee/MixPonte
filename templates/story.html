@@ -1,40 +1,40 @@
 {% from "icons.html" import icon %}
-{# Ilustrações com músicas de exemplo, marcadas como tal; só o botão é clicável. #}
-<section aria-labelledby="how">
+{% from "covers.html" import arts %}
+{# Três passos, sem caixas: o disco é a ilustração. Músicas de exemplo, marcadas como tal; só o botão é clicável. #}
+{% set sleeves = [] %}{% for item in arts.split("<figure>")[1:] %}{% set _ = sleeves.append(item.split("<figcaption>")[0]) %}{% endfor %}
+<section class="how-steps" aria-labelledby="how">
 <h2 id="how" class="how">Do link à playlist.<br><span>Você só confere.</span></h2>
-<div class="bento">
-  <article class="card">
-    <figure class="show" aria-hidden="true">
-      <span class="bit source">youtube.com/playlist?list=RD…</span>
-      <span class="bit source">Falamansa - Xote da Alegria<br>Alceu Valença - Anunciação</span>
-      <span class="bit source">Evidências <span class="send">{{ icon("up") }}</span></span>
-    </figure>
-    <h3>{{ icon("link") }}Cole o link, ou só o nome</h3>
-    <p>Vídeo, mix, playlist ou álbum do YouTube, uma lista ou uma música só.</p>
-  </article>
-  <article class="card lead-card">
-    <figure class="show" aria-hidden="true">
-      <span class="tag">Exemplo</span>
-      <p class="bit big">47 <small>de 50 · quase tudo</small></p>
-      <span class="bit row"><i class="paint a1"></i><span><strong>Xote da Alegria</strong><small>Falamansa</small></span><b>{{ icon("check") }}</b></span>
-      <span class="bit row"><i class="paint a2"></i><span><strong>Anunciação</strong><small>Alceu Valença</small></span><b>{{ icon("check") }}</b></span>
-      <span class="bit row"><i class="paint a4"></i><span><strong>Gostava Tanto de Você</strong><small>Tim Maia</small></span><b>{{ icon("check") }}</b></span>
-      <span class="bit row ask"><i class="paint a3"></i><span><strong>Evidências</strong><small>Qual versão?</small></span><b>{{ icon("question") }}</b>
-        <span class="choice"><em>Estúdio</em><em>Ao vivo</em></span></span>
-      <span class="bit row missing"><i>{{ icon("search") }}</i><span><strong>3 não encontradas</strong><small>Ficam à parte</small></span></span>
-    </figure>
-    <h3>{{ icon("check") }}Confira antes, nada é criado sozinho</h3>
-    <p>O que há dúvida vem para você decidir. O que não foi achado aparece separado.</p>
-  </article>
-  <article class="card">
-    <figure class="show album-show" aria-hidden="true">
-      <span class="tag">Exemplo</span>
-      <span class="bit album"><i class="paint a1"></i><i class="paint a2"></i><i class="paint a3"></i><i class="paint a4"></i></span>
-      <p class="bit title-of">Forró de sexta<small>Privada · 47 músicas</small></p>
-    </figure>
-    <h3>{{ icon("note") }}Pronto no Spotify, só sua</h3>
-    <p>Nasce privada, com o nome e a capa que você escolher.</p>
-  </article>
+
+<div class="step">
+  <div class="tell"><b>1</b><h3>Cole o link, ou só o nome</h3>
+    <p>Vídeo, mix, playlist ou álbum do YouTube, uma lista ou uma música só.</p></div>
+  <figure class="scene" aria-hidden="true">
+    <span class="typed"><span>youtube.com/playlist?list=RDctE…</span><i>{{ icon("up") }}</i></span>
+    <span class="also"><span>Evidências</span><span>Uma lista, uma por linha</span></span>
+  </figure>
+</div>
+
+<div class="step flip">
+  <div class="tell"><b>2</b><h3>Confira antes, nada é criado sozinho</h3>
+    <p>O que há dúvida vem para você escolher pela capa. O que não foi achado aparece separado.</p></div>
+  <figure class="scene" aria-hidden="true">
+    <span class="sum"><strong>47</strong> de 50 · quase tudo</span>
+    <span class="which">Qual Evidências?</span>
+    <span class="pair">
+      <span class="side">{{ sleeves[5] }}<em>Estúdio</em></span>
+      <span class="side">{{ sleeves[1] }}<em>Ao vivo</em></span>
+    </span>
+    <span class="left">{{ icon("search") }}3 não encontradas ficam à parte</span>
+  </figure>
+</div>
+
+<div class="step">
+  <div class="tell"><b>3</b><h3>Pronto no Spotify, só sua</h3>
+    <p>Nasce privada, com o nome e a capa que você escolher.</p></div>
+  <figure class="scene final" aria-hidden="true">
+    <span class="record"><span class="lp">{{ sleeves[3] }}</span><span class="jacket">{{ sleeves[0] }}{{ sleeves[1] }}{{ sleeves[6] }}{{ sleeves[3] }}</span></span>
+    <span class="title-of">Forró de sexta<small>Exemplo · privada · 47 músicas</small></span>
+  </figure>
 </div>
 <p class="again"><a class="button" href="#paste">{{ icon("link") }}Mandar um link</a></p>
 </section>
