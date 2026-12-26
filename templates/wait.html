@@ -7,7 +7,7 @@
 <div class="bot busy">{{ mark() }}
   <h1 class="say" role="status">Li {{ total }} música{{ "" if total == 1 else "s" }}. Procurando no Spotify…</h1>
   <progress id="bar" max="{{ total }}" value="0" aria-label="Busca das músicas"></progress>
-  <p class="meta"><span id="count">0</span> de {{ total }}</p>
+  <p class="score"><strong><span id="count">0</span> <small>de {{ total }}</small></strong></p>
   <noscript><p>A busca pode levar um minuto. Se a página não mudar, <a href="/review?buscar=1">continue por aqui</a>.</p></noscript>
   <ul class="live" id="live"></ul>
 </div>

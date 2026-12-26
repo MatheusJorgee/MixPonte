@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "song.html" import certain, doubtful, missing, hand_script, downloads with context %}
+{% from "song.html" import certain, doubtful, missing, hand_script, downloads, verdict with context %}
 {% from "cover.html" import art, script %}
 {% from "chat.html" import me, mark %}
 {% block title %}Prévia{% endblock %}
@@ -7,14 +7,16 @@
 {{ me(said) }}
 <div{% if fresh %} class="fresh"{% endif %}>
 <div class="bot">{{ mark() }}
-<h1>Achei {{ groups.certa | length }} de {{ total }} com certeza. Nada foi criado ainda.</h1>
+{% set sure = groups.certa | length %}
+<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>com certeza · {{ verdict(sure, total) }}. Nada foi criado ainda.</span></h1>
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="mix" value="{{ mix }}">
 
   <div class="head lonely">
-    <div class="art-cell">{{ art(cover) }}</div>
+    {% set tiles = [] %}{% for number, r in groups.certa %}{% set image = r.candidates[0].image %}{% if image and image not in tiles %}{% set _ = tiles.append(image) %}{% endif %}{% endfor %}
+    <div class="art-cell">{{ art(cover, tiles) }}</div>
     <div class="name">
       <label class="sr" for="name">Nome da playlist</label>
       <input type="text" id="name" name="name" value="{{ name }}" placeholder="{{ default_name }}" maxlength="100">
@@ -24,9 +26,6 @@
   {% if note %}<p>{{ note }}</p>{% endif %}
   {% if personal %}<p>Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.</p>{% endif %}
 
-  <h2>Certas ({{ groups.certa | length }})</h2>
-  {{ certain(groups.certa, picked) }}
-
   {% if groups.conferir %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
   <p class="meta">Escolha a versão certa. Sem escolha, a música fica de fora.</p>
@@ -34,6 +33,12 @@
   {% endif %}
 
   {{ missing(groups.nao_encontrada, choices) }}
+
+  {% set settled = not groups.conferir and not groups.nao_encontrada %}
+  <details class="group"{% if settled or sure <= 6 or picked | length != sure %} open{% endif %}>
+    <summary><h2>Certas ({{ sure }})</h2></summary>
+    {{ certain(groups.certa, picked) }}
+  </details>
 
   {{ downloads(mix) }}
 

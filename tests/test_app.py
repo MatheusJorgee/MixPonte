@@ -183,7 +183,7 @@ def test_so_o_clique_cria_e_so_com_as_certas(client, fake):
     html = confirm(client, preview).text
     assert [(token, name, uris) for token, name, uris in fake.created] == [
         ("token", "Mix: Timidez", ["uri:timidez", "uri:xote"])]
-    assert "https://open.spotify.com/playlist/abc" in html and "Playlist privada criada · 2 de 4" in html
+    assert "https://open.spotify.com/playlist/abc" in html and "Playlist privada criada" in html and "2 <small>de 4</small>" in html
     for heading in ["Conferir (1)", "Não encontradas (1)"]:
         assert heading in html
     assert "Xote <b>" not in html and "Sumida" in html
@@ -316,7 +316,7 @@ def test_criacao_parcial(client, fake):
                                              "https://open.spotify.com/playlist/meia", 1)
     login(client)
     html = confirm(client).text
-    assert "https://open.spotify.com/playlist/meia" in html and "1 de 2" in html and "incompleta" in html
+    assert "https://open.spotify.com/playlist/meia" in html and "Entraram 1 de 2" in html and "incompleta" in html
     post(client, "/add", mix=mix_id(html), certa=["0", "3"])  # o que já entrou não volta
     assert fake.added == [("meia", ["uri:xote"])]
     assert "incompleta" not in client.get("/review").text
@@ -462,7 +462,7 @@ def test_acrescentar_duvidosa_uma_vez_so(client, fake):
         assert post(client, "/add", mix=mix, escolha1="0").location == "/review"
     assert fake.added == [("abc", ["uri:mesa"])]
     html = client.get("/review").text
-    assert "Playlist privada criada · 3 de 4" in html and "Conferir (0)" in html
+    assert "Playlist privada criada" in html and "3 <small>de 4</small>" in html and "Conferir (0)" in html
 
 
 def test_acrescentar_com_clique_duplo_e_falha_nao_tenta_de_novo(client, fake, monkeypatch):
@@ -1188,7 +1188,7 @@ def test_buscar_a_mao_depois_de_criada(client, fake, by_hand):
     post(client, "/add", mix=mix, escolha1="0", escolha2="1")
     assert fake.added == [("abc", ["uri:mesa", "uri:achada1"])]
     html = client.get("/review").text
-    assert "4 de 4" in html and "Conferir (0)" in html
+    assert "4 <small>de 4</small>" in html and "Conferir (0)" in html
     entered = re.search(r'<ol class="songs">.*?</ol>', html, re.S)[0]
     assert re.findall(r"<strong>(.*?)</strong>", entered) == ["Timidez", "Naquela Mesa - Remix", "Sumida 1", "Xote &lt;b&gt;"]
 
@@ -1210,7 +1210,7 @@ def test_resultado_que_ja_esta_na_playlist_nao_some_com_a_musica(client, fake, m
     assert [title for _, _, title in options(html, 2)] == ["Timidez", "Sumida 0"]
     post(client, "/add", mix=mix, escolha2="0")  # já está lá: resolve sem repetir na playlist
     html = client.get("/review").text
-    assert not fake.added and "2 de 4" in html and "Sumida 0" not in html
+    assert not fake.added and "2 <small>de 4</small>" in html and "Sumida 0" not in html
 
 
 def test_buscar_na_previa_velha_depois_de_criar_nao_cria_de_novo(client, fake, by_hand):
@@ -1454,7 +1454,7 @@ def test_progresso_diz_as_musicas_uma_a_uma(client, fake, since, titles):
 
 def test_titulo_da_pagina_inicial_vem_completo_sem_javascript(client):
     title = re.search(r"<h1.*?</h1>", client.get("/").text, re.S)[0]
-    assert title.count("Leve suas músicas para o Spotify") == 2 and 'aria-hidden="true"' in title
+    assert title == "<h1>Leve suas músicas para o Spotify</h1>"
 
 
 def test_sem_nome_nem_material_de_outra_marca(client):

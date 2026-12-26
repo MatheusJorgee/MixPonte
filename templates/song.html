@@ -1,3 +1,7 @@
+{% macro verdict(got, total) -%}
+{{ "todas" if got == total else "quase tudo" if got * 5 >= total * 4 else "mais da metade" if got * 2 >= total else "poucas" if got else "nenhuma" }}
+{%- endmacro %}
+
 {% macro song(track, source=None) -%}
 <span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}{% if source and source.seconds and (source.seconds - track.seconds) | abs > 5 %} · YouTube {{ source.seconds | mss }}, Spotify {{ track.seconds | mss }}{% elif track.seconds %} · {{ track.seconds | mss }}{% endif %}</span></span>
 {%- endmacro %}
@@ -46,6 +50,13 @@ document.addEventListener("keydown", event => {
 });
 // criar pode levar alguns segundos: o botão mostra que está andando
 const create = document.querySelector(".go button");
+function label() { // o botão diz quantas músicas vão
+  if (!create) return;
+  const n = document.querySelectorAll('#create input[name="certa"]:checked, #create input[name^="escolha"]:checked:not([value=""])').length;
+  create.textContent = `Criar playlist privada · ${n} ${n === 1 ? "música" : "músicas"}`;
+}
+label();
+document.getElementById("create")?.addEventListener("change", label);
 document.getElementById("create")?.addEventListener("submit", event => {
   if (event.submitter !== create) return;
   create.classList.add("busy");
@@ -54,7 +65,7 @@ document.getElementById("create")?.addEventListener("submit", event => {
 addEventListener("pageshow", event => {
   if (!event.persisted || !create) return;
   create.classList.remove("busy");
-  create.textContent = "Criar playlist privada";
+  label();
 });
 </script>
 {% endmacro %}

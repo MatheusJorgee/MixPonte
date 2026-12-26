@@ -4,7 +4,7 @@
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
 <div id="home">
-<h1><span class="sr">Leve suas músicas para o Spotify</span><span aria-hidden="true"><span id="typed">Leve suas músicas para o Spotify</span></span></h1>
+<h1>Leve suas músicas para o Spotify</h1>
 <p class="lead" id="accepts">Mande um vídeo, mix ou playlist do YouTube, uma lista com uma música por linha ou o nome de uma música.</p>
 {% if login_url %}<p><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
 {% if retry %}<p><a href="/review">Tentar de novo com o que já foi lido</a></p>{% endif %}
@@ -77,36 +77,29 @@
     grow();
   });
 
-  // o título digita exemplos; parado, com o campo preenchido ou com menos movimento, fica a frase inteira
-  const typed = document.getElementById("typed");
+  // o campo digita exemplos do que dá para mandar; para se a pessoa usar o campo, pausar ou preferir menos movimento
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const phrases = [typed.textContent, "Traga o mix que não sai da cabeça", "Mande a lista do churrasco", "Comece com uma música só"];
-  let phrase = 0, size = phrases[0].length, step = -1;
+  const rest = text.placeholder;
+  const phrases = ["Cole o link daquele mix…", "Falamansa - Xote da Alegria", "youtube.com/playlist?list=…", "A lista do churrasco, uma por linha", "Evidências"];
+  let phrase = 0, size = 0, step = 1;
   function type() {
-    const full = phrases[phrase].length;
-    if (calm.matches || document.getElementById("still").checked || text.value || document.hidden) {
-      size = full;
-      step = -1;
-    } else {
-      if (!size) {
-        phrase = (phrase + 1) % phrases.length;
-        step = 1;
-      }
-      size += step;
+    if (calm.matches || document.getElementById("still").checked || text.value || document.hidden || document.activeElement === text) {
+      text.placeholder = rest;
+      size = 0;
+      step = 1;
+      return setTimeout(type, 800);
     }
-    typed.textContent = phrases[phrase].slice(0, size);
-    const whole = size === phrases[phrase].length;
-    if (whole) step = -1;
-    setTimeout(type, whole ? 2800 : step > 0 ? 55 : 24);
+    size += step;
+    text.placeholder = phrases[phrase].slice(0, size) || " ";
+    let wait = step > 0 ? 55 : 24;
+    if (size >= phrases[phrase].length) { step = -1; wait = 1800; }
+    else if (size <= 0) { step = 1; phrase = (phrase + 1) % phrases.length; }
+    setTimeout(type, wait);
   }
-  setTimeout(type, 2800);
+  setTimeout(type, 2500);
 })();
 </script>
 {% endblock %}
 {% block after %}
-{% macro names() %}<li>Mix do YouTube</li><li>Playlist do YouTube</li><li>YouTube Music</li><li>Álbum inteiro</li><li>Vídeo curto</li><li>Nome de música</li><li>Lista de texto</li>{% endmacro %}
-<div class="ticker">
-  <div class="view"><div class="belt"><ul aria-label="O que dá para mandar">{{ names() }}</ul><ul aria-hidden="true">{{ names() }}</ul></div></div>
-  <input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
-</div>
+<input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
 {% endblock %}
