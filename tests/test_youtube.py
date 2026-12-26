@@ -1,7 +1,7 @@
 import pytest
 
 from matching import Track
-from youtube import find_song, personal, playlist_id, read_mix, read_playlist, video_id, top_songs
+from youtube import find_song, personal, playlist_id, read_mix, read_playlist, video_id
 
 
 def test_links_validos():
@@ -165,17 +165,3 @@ def test_nome_sem_resultado():
 def test_nome_com_erro_da_biblioteca():
     with pytest.raises(RuntimeError, match="O YouTube não respondeu como esperado."):
         find_song("x", object())
-
-
-def test_top_songs_so_usa_capa_de_disco_do_mesmo_artista():
-    class Client:
-        def get_playlist(self, playlist, limit):
-            return {"tracks": [{"title": "Flash (Ao Vivo)", "artists": [{"name": "Hugo"}]},
-                               {"title": "Outra", "artists": [{"name": "Zé"}]}]}
-
-        def search(self, query, filter, limit):
-            return [{"title": "Flash", "artists": [{"name": "HUGO"}, {"name": "Tocou 1 mi vezes"}],
-                     "thumbnails": [{"url": "https://lh3.googleusercontent.com/a=w120-h120-l90-rj"}]}]
-
-    assert top_songs(Client()) == [{"title": "Flash", "artist": "Hugo",
-                                    "cover": "https://lh3.googleusercontent.com/a=w544-h544-l90-rj"}]

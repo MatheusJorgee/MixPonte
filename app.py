@@ -23,7 +23,7 @@ from werkzeug.serving import WSGIRequestHandler
 import spotify
 from buscas import SearchCache
 from matching import Track, classify, clean, read_list, write_list
-from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, top_songs, video_id
+from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
 load_dotenv()
 
@@ -32,8 +32,6 @@ TOKEN_FILE = APP_DIR / ".token.json"
 LOG_FILE = APP_DIR / ".resultados.jsonl"
 HISTORY_FILE = APP_DIR / ".historico.json"  # um JSON por linha; só cresce, e uma linha estragada não leva as outras
 SEARCHES = SearchCache(APP_DIR / ".buscas.json")  # só músicas públicas: nada de token ou conta
-TOP = {"at": 0.0, "songs": []}  # Top 100 em memória; a lista do YouTube muda por semana
-TOP_SECONDS = 12 * 3600
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
@@ -230,17 +228,6 @@ def mix():
     finally:
         CREATE_LOCK.release()
     return redirect("/review" if current_token() else authorize_url())
-
-
-@app.get("/top")
-def top():
-    """Pedido pelo início depois de abrir, para a leitura do YouTube não atrasar a página."""
-    if not TOP["songs"] or time.monotonic() - TOP["at"] > TOP_SECONDS:
-        try:
-            TOP.update(songs=top_songs(), at=time.monotonic())
-        except Exception as error:  # é enfeite: sem a lista, ficam as laterais vazias
-            app.logger.warning("Top 100 indisponível: %s", type(error).__name__)
-    return TOP["songs"]
 
 
 @app.get("/callback")
