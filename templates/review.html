@@ -9,9 +9,9 @@
 <div class="bot">{{ mark() }}
 {% set sure = groups.certa | length %}
 {% if target %}
-<h1 class="score"><strong>{{ news }} <small>{{ "nova" if news == 1 else "novas" }}</small></strong><span>com certeza para «{{ target.nome }}», que você já criou com este link. Nada foi mudado ainda.</span></h1>
+<h1 class="score"><strong>{{ news }} <small>{{ "nova" if news == 1 else "novas" }}</small></strong><span>para colocar em «{{ target.nome }}», que você criou com este link. Nada foi mudado ainda.</span></h1>
 {% else %}
-<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>com certeza · {{ verdict(sure, total) }}. Nada foi criado ainda.</span></h1>
+<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>{{ "música certa" if sure == 1 else "músicas certas" }}, {{ verdict(sure, total) }}. Nada foi criado ainda.</span></h1>
 {% endif %}
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
@@ -32,7 +32,7 @@
 
   {% if groups.conferir %}
   <h2>Conferir ({{ groups.conferir | length }})</h2>
-  <p class="meta">Escolha a versão certa. Sem escolha, a música fica de fora.</p>
+  <p class="meta">Toque na capa certa. Se não escolher, a música fica de fora.</p>
   {{ doubtful(groups.conferir, choices, have) }}
   {% endif %}
 

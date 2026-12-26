@@ -3,11 +3,11 @@
 {# Três passos, sem caixas: o disco é a ilustração. Músicas de exemplo, marcadas como tal; só o botão é clicável. #}
 {% set sleeves = [] %}{% for item in arts.split("<figure>")[1:] %}{% set _ = sleeves.append(item.split("<figcaption>")[0]) %}{% endfor %}
 <section class="how-steps" aria-labelledby="how">
-<h2 id="how" class="how">Do link à playlist.<br><span>Você só confere.</span></h2>
+<h2 id="how" class="how">São três passos.<br><span>Nada é criado sem você ver.</span></h2>
 
 <div class="step">
-  <div class="tell"><b>1</b><h3>Cole o link, ou só o nome</h3>
-    <p>Vídeo, mix, playlist ou álbum do YouTube, uma lista ou uma música só.</p></div>
+  <div class="tell"><b>1</b><h3>Cole</h3>
+    <p>Um link do YouTube, uma lista ou só o nome da música.</p></div>
   <figure class="scene" aria-hidden="true">
     <span class="typed"><span>youtube.com/playlist?list=RDctE…</span><i>{{ icon("up") }}</i></span>
     <span class="also"><span>Evidências</span><span>Uma lista, uma por linha</span></span>
@@ -15,8 +15,8 @@
 </div>
 
 <div class="step flip">
-  <div class="tell"><b>2</b><h3>Confira antes, nada é criado sozinho</h3>
-    <p>O que há dúvida vem para você escolher pela capa. O que não foi achado aparece separado.</p></div>
+  <div class="tell"><b>2</b><h3>Confira</h3>
+    <p>Na dúvida, você escolhe pela capa.</p></div>
   <figure class="scene" aria-hidden="true">
     <span class="sum"><strong>47</strong> de 50 · quase tudo</span>
     <span class="which">Qual Evidências?</span>
@@ -24,17 +24,17 @@
       <span class="side">{{ sleeves[5] }}<em>Estúdio</em></span>
       <span class="side">{{ sleeves[1] }}<em>Ao vivo</em></span>
     </span>
-    <span class="left">{{ icon("search") }}3 não encontradas ficam à parte</span>
+    <span class="left">{{ icon("search") }}3 não achadas</span>
   </figure>
 </div>
 
 <div class="step">
-  <div class="tell"><b>3</b><h3>Pronto no Spotify, só sua</h3>
-    <p>Nasce privada, com o nome e a capa que você escolher.</p></div>
+  <div class="tell"><b>3</b><h3>Ouça</h3>
+    <p>A playlist aparece no seu Spotify, e só você vê.</p></div>
   <figure class="scene final" aria-hidden="true">
     <span class="record"><span class="lp">{{ sleeves[3] }}</span><span class="jacket">{{ sleeves[0] }}{{ sleeves[1] }}{{ sleeves[6] }}{{ sleeves[3] }}</span></span>
     <span class="title-of">Forró de sexta<small>Exemplo · privada · 47 músicas</small></span>
   </figure>
 </div>
-<p class="again"><a class="button" href="#paste">{{ icon("link") }}Mandar um link</a></p>
+<p class="again"><a class="button" href="#paste">{{ icon("link") }}Colar um link</a></p>
 </section>

@@ -6,21 +6,21 @@
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
 <div id="home">
-<h1>Leve suas músicas para o Spotify</h1>
-<p class="lead" id="accepts">Mande um vídeo, mix ou playlist do YouTube, uma lista com uma música por linha ou o nome de uma música.</p>
+<h1>Sua lista do YouTube no Spotify</h1>
+<p class="lead" id="accepts">Cole um link ou playlist do YouTube, uma lista com uma música por linha ou o nome de uma música.</p>
 {% if login_url %}<p><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
 {% if retry %}<p><a href="/review">Tentar de novo com o que já foi lido</a></p>{% endif %}
 <form method="post" action="/mix" id="paste" class="prompt">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label class="sr" for="text">Link, lista ou nome de uma música</label>
-  <textarea id="text" name="text" rows="2" required autocomplete="off" spellcheck="false" aria-describedby="accepts" placeholder="Cole um link ou escreva uma música…"></textarea>
-  <span class="meta">Enter envia, Shift+Enter pula linha</span>
+  <textarea id="text" name="text" rows="2" required autocomplete="off" spellcheck="false" aria-describedby="accepts" placeholder="Cole aqui…"></textarea>
+  <span class="meta">Enter envia</span>
   <button><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 19V4M4 10.5 11 3.5l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Buscar</span></button>
 </form>
 <div class="tries" id="tries" role="group" aria-label="Exemplos para preencher o campo" hidden>
-  <button type="button" value="Evidências - Chitãozinho &amp; Xororó">{{ icon("note") }}Evidências</button>
-  <button type="button" value="Falamansa - Xote da Alegria&#10;Alceu Valença - Anunciação&#10;Tim Maia - Gostava Tanto de Você">{{ icon("list") }}Uma lista de 3 músicas</button>
-  <button type="button" value="https://youtube.com/playlist?list=RDctETsCsIRgk">{{ icon("play") }}Um mix do YouTube</button>
+  <button type="button" value="Evidências - Chitãozinho &amp; Xororó">{{ icon("note") }}Uma música</button>
+  <button type="button" value="Falamansa - Xote da Alegria&#10;Alceu Valença - Anunciação&#10;Tim Maia - Gostava Tanto de Você">{{ icon("list") }}Uma lista</button>
+  <button type="button" value="https://youtube.com/playlist?list=RDctETsCsIRgk">{{ icon("play") }}Um mix</button>
 </div>
 <noscript><p>A busca pode levar um minuto. Aguarde a página carregar.</p></noscript>
 </div>
@@ -109,7 +109,7 @@
 <section aria-labelledby="yours"><div class="title"><h2 id="yours">Suas playlists</h2><a href="/historico">Ver todas</a></div>{{ cards(history) }}</section>
 {% endif %}
 {% include "story.html" %}
-<footer>MixPonte roda neste computador. O histórico fica guardado aqui.</footer>
+<footer>Por enquanto o MixPonte funciona só neste computador.</footer>
 </div>
 <input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
 {% endblock %}

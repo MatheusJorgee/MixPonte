@@ -1454,7 +1454,7 @@ def test_progresso_diz_as_musicas_uma_a_uma(client, fake, since, titles):
 
 def test_titulo_da_pagina_inicial_vem_completo_sem_javascript(client):
     title = re.search(r"<h1.*?</h1>", client.get("/").text, re.S)[0]
-    assert title == "<h1>Leve suas músicas para o Spotify</h1>"
+    assert title == "<h1>Sua lista do YouTube no Spotify</h1>"
 
 
 def test_sem_nome_nem_material_de_outra_marca(client):
