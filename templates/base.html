@@ -76,8 +76,9 @@ body:has(.hero) .sky { height:100vh; height:100svh; }
 .float { position:absolute; width:clamp(9rem, 13.5vw, 14rem); animation:float 9s ease-in-out infinite alternate; }
 @keyframes float { from { transform:translateY(-.6rem); } to { transform:translateY(.9rem); } }
 .float[hidden] { display:none; }
-.float figure { margin:0; overflow:hidden; border-radius:14px; background:var(--card); box-shadow:0 1.5rem 3.5rem rgba(0,0,0,.45); transform:rotate(var(--tilt)); transition:transform .5s var(--out); pointer-events:auto; }
-.float figure:hover { transform:rotate(0) scale(1.07); }
+.frame { display:grid; overflow:hidden; border-radius:14px; background:var(--card); box-shadow:0 1.5rem 3.5rem rgba(0,0,0,.45); transform:rotate(var(--tilt)); transition:transform .5s var(--out); pointer-events:auto; }
+.frame:hover { transform:rotate(0) scale(1.07); }
+.frame figure { grid-area:1 / 1; min-width:0; margin:0; background:var(--card); }
 .float img { display:block; width:100%; aspect-ratio:1; object-fit:cover; }
 .float figcaption { padding:.55rem .75rem .65rem; text-align:left; font-size:.8125rem; line-height:1.35; }
 .float figcaption > * { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

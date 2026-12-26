@@ -1,7 +1,7 @@
 {# Capas do Top 100 Brasil (YouTube) trocando de lugar em lugar; só decoração. #}
 <div class="covers" aria-hidden="true">
 {%- for _ in range(4) %}
-<div class="float" hidden><figure><figcaption><strong></strong><span></span></figcaption></figure></div>
+<div class="float" hidden><div class="frame"></div></div>
 {%- endfor %}
 </div>
 <script>
@@ -10,28 +10,32 @@
   const response = await fetch("/top").catch(() => null);
   const songs = response && response.ok ? await response.json() : [];
   if (!songs.length) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let next = 0, turn = 0;
-  // só troca depois que a capa nova chegou, para o quadro não piscar vazio
+  // a capa nova só entra depois de carregada e surge por cima da antiga, que sai quando ela termina
   function show(slot) {
     const song = songs[next++ % songs.length], image = new Image();
     image.alt = "";
     image.referrerPolicy = "no-referrer";
     image.onload = () => {
-      slot.querySelector("img")?.remove();
-      slot.querySelector("figure").prepend(image);
-      slot.querySelector("strong").textContent = song.title;
-      slot.querySelector("span").textContent = song.artist;
+      const layer = document.createElement("figure"), caption = document.createElement("figcaption");
+      for (const [tag, text] of [["strong", song.title], ["span", song.artist]])
+        caption.appendChild(document.createElement(tag)).textContent = text;
+      layer.append(image, caption);
+      const frame = slot.firstElementChild, old = [...frame.children];
+      frame.append(layer);
       slot.hidden = false;
-      slot.firstElementChild.animate?.([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }],
-        { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700, easing: "ease-out" });
+      const fade = layer.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: calm.matches ? 0 : 1400, easing: "ease-in-out" });
+      fade.onfinish = () => old.forEach(previous => previous.remove());
     };
     image.src = song.cover;
   }
   slots.forEach(show);
   setInterval(() => {
     const still = document.getElementById("still");
-    if (document.hidden || still?.checked || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.hidden || still?.checked || calm.matches) return;
     show(slots[turn++ % slots.length]);
-  }, 3500);
+  }, 5000);
 })();
 </script>

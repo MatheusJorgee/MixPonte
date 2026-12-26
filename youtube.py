@@ -1,5 +1,6 @@
 """Leitura de mix ou playlist do YouTube (anônima, sem login)."""
 import re
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 
 from ytmusicapi import YTMusic
@@ -118,15 +119,35 @@ def read_playlist(playlist_id, client=None):
 
 
 TOP_PLAYLIST = "PL4fGSI1pDJn4Gs2meaJRo9O8PNYvhjHIg"  # "Top 100 vídeos de música — Brasil", do YouTube Charts
+TOP_SHOWN = 30  # uma busca por capa; o bastante para trocar por uns dois minutos sem repetir
+ART_HOSTS = ("https://yt3.googleusercontent.com/", "https://lh3.googleusercontent.com/")
 
 
 def top_songs(client=None):
-    """O Top 100 do Brasil, para enfeitar o início; só o que tem capa do próprio YouTube."""
+    """Músicas do Top 100 do Brasil com a capa quadrada do disco, para enfeitar o início.
+
+    A playlist é de vídeos, com miniatura retangular; a capa sai da busca de músicas.
+    """
     client = client or YTMusic(language="pt", location="BR")
-    songs = []
-    for track in client.get_playlist(TOP_PLAYLIST, limit=100)["tracks"]:
-        cover = (track.get("thumbnails") or [{}])[-1].get("url", "")
-        if cover.startswith("https://i.ytimg.com/") and track.get("title"):
-            artists = ", ".join(a["name"] for a in track.get("artists") or [])
-            songs.append({"title": track["title"], "artist": artists, "cover": cover})
-    return songs
+    tracks = client.get_playlist(TOP_PLAYLIST, limit=100)["tracks"][:TOP_SHOWN]
+    with ThreadPoolExecutor(4) as pool:
+        return [song for song in pool.map(lambda track: album_cover(client, track), tracks) if song]
+
+
+def album_cover(client, track):
+    """A música correspondente no YouTube Music, ou None: melhor faltar que mostrar a capa de outra."""
+    artists = [a["name"] for a in track.get("artists") or []]
+    if not artists:
+        return None
+    name = re.split(r"[(\[]", track["title"])[0].strip()
+    try:
+        found = client.search(f"{name} {artists[0]}", filter="songs", limit=1)[:1]
+    except Exception:  # uma busca que falha não derruba as outras
+        return None
+    for song in found:
+        cover = (song.get("thumbnails") or [{}])[-1].get("url", "")
+        same = {a["name"].casefold() for a in song.get("artists") or []} & {a.casefold() for a in artists}
+        if same and cover.startswith(ART_HOSTS):
+            return {"title": song["title"], "artist": ", ".join(artists),
+                    "cover": re.sub(r"=w\d+-h\d+", "=w544-h544", cover)}
+    return None
