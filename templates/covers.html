@@ -17,21 +17,28 @@
     const song = songs[next++ % songs.length], image = new Image();
     image.alt = "";
     image.referrerPolicy = "no-referrer";
-    image.onload = () => {
+    const loaded = new Promise(done => {
+      image.onerror = done;
+      image.onload = () => {
       const layer = document.createElement("figure"), caption = document.createElement("figcaption");
       for (const [tag, text] of [["strong", song.title], ["span", song.artist]])
         caption.appendChild(document.createElement(tag)).textContent = text;
       layer.append(image, caption);
       const frame = slot.firstElementChild, old = [...frame.children];
       frame.append(layer);
-      slot.hidden = false;
       const fade = layer.animate([{ opacity: 0 }, { opacity: 1 }],
         { duration: calm.matches ? 0 : 1400, easing: "ease-in-out" });
       fade.onfinish = () => old.forEach(previous => previous.remove());
-    };
+      done();
+      };
+    });
     image.src = song.cover;
+    return loaded;
   }
-  slots.forEach(show);
+  // as quatro entram juntas: uma de cada vez parecia coisa pulando pela tela
+  await Promise.all(slots.map(show));
+  slots.forEach(slot => slot.hidden = !slot.firstElementChild.children.length);
+  document.querySelector(".covers").animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm.matches ? 0 : 1400, easing: "ease-in-out" });
   setInterval(() => {
     const still = document.getElementById("still");
     if (document.hidden || still?.checked || calm.matches) return;
