@@ -380,7 +380,7 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
 {% block main %}{% endblock %}
 </main>
 {% block after %}{% endblock %}
-<script>
+<script nonce="{{ nonce() }}">
 // a capa (ou as capas) da playlist pinta o fundo e vira o selo do disco; sem capa, fica o céu de sempre
 (() => {
   const art = document.querySelector(".art"), cover = art?.querySelector(".cover");

@@ -49,7 +49,7 @@
 {% endmacro %}
 
 {% macro hand_script() %}
-<script>
+<script nonce="{{ nonce() }}">
 // Enter no campo de busca à mão busca (sem JavaScript, Enter não faz nada)
 document.addEventListener("keydown", event => {
   if (event.key !== "Enter" || event.isComposing || !event.target.matches(".hand input")) return;

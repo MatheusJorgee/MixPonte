@@ -1563,3 +1563,25 @@ def test_sem_saber_a_conta_ainda_cria_a_playlist(client, fake, monkeypatch):
     monkeypatch.setattr(spotify, "me", refuse)
     assert "playlist/abc" in done(client)[0]
     assert "playlist/abc" not in client.get("/historico").text
+
+
+def test_cabecalhos_de_protecao_e_todo_script_marcado(client, fake):
+    done(client)
+    for url in ("/", "/historico", "/review", "/nao-existe"):
+        response = client.get(url, follow_redirects=True)
+        policy = response.headers["Content-Security-Policy"]
+        nonce = re.search(r"'nonce-([^']+)'", policy)[1]
+        tags = re.findall(r"<script[^>]*>", response.text)
+        assert tags and set(tags) == {f'<script nonce="{nonce}">'}, url
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert "frame-ancestors 'none'" in policy
+
+
+def test_visitas_anonimas_em_massa_nao_apagam_quem_esta_usando(client, fake, monkeypatch):
+    done(client)
+    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    ids = iter(f"{n:043}" for n in range(10))
+    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    for _ in range(10):
+        new_client().get("/")
+    assert len(web.SESSIONS) == 3 and "job" in web.SESSIONS[SID]

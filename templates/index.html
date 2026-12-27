@@ -28,7 +28,7 @@
   {{ me("", "said") }}
   <div class="bot busy">{{ mark() }}<p class="say" role="status" id="wait"></p></div>
 </section>
-<script>
+<script nonce="{{ nonce() }}">
 (() => {
   const paste = document.getElementById("paste"), wait = document.getElementById("wait");
   const main = document.getElementById("main"), chat = document.getElementById("chat"), said = document.getElementById("said");

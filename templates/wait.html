@@ -11,7 +11,7 @@
   <noscript><p>A busca pode levar um minuto. Se a página não mudar, <a href="/review?buscar=1">continue por aqui</a>.</p></noscript>
   <ul class="live" id="live"></ul>
 </div>
-<script>
+<script nonce="{{ nonce() }}">
 // quem busca é /review?buscar=1; esta página fica à vista até a prévia chegar
 (() => {
   const live = document.getElementById("live"), bar = document.getElementById("bar"), count = document.getElementById("count");

@@ -11,7 +11,7 @@
 {% endmacro %}
 
 {% macro script() %}
-<script>
+<script nonce="{{ nonce() }}">
 // recorta em quadrado, reduz para JPEG 600x600 e mostra na hora; no resultado (data-send) já envia
 (() => {
   const input = document.getElementById("photo"), form = input.form, status = document.getElementById("photo-status");

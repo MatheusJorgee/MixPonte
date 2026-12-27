@@ -62,7 +62,7 @@
 {%- endfor %}
 </div>
 <template id="waiting">{% for item in list[4:] %}{{ "<figure>"|safe }}{{ item }}{% endfor %}</template>
-<script>
+<script nonce="{{ nonce() }}">
 (() => {
   const frames = [...document.querySelectorAll(".covers .frame")];
   const waiting = [...document.getElementById("waiting").content.children];

@@ -59,7 +59,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # STATE é o da sessão do pedido; STATE["job"] junta id, origem, músicas, resultados e playlist.
 # shortcut: as sessões vivem na memória de um processo; com mais de um servidor, levar para um banco
 COOKIE = "mixponte"
-MAX_SESSIONS = 1000  # as mais antigas saem; quem tinha login salvo continua logado
+MAX_SESSIONS = 1000  # saem primeiro as sem nada em andamento; quem tinha login salvo continua logado
 SESSIONS = defaultdict(dict)
 LOCKS = defaultdict(threading.Lock)  # preso enquanto uma playlist está sendo criada ou alterada
 SECRET = secrets.token_bytes(32)
@@ -75,7 +75,8 @@ def sid():
         g.new_cookie = not re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
         g.sid = new_sid() if g.new_cookie else value
         while len(SESSIONS) >= MAX_SESSIONS and g.sid not in SESSIONS:
-            oldest = next(iter(SESSIONS))
+            # visitas anônimas em massa não podem apagar a conferência de quem está usando
+            oldest = next((key for key, state in SESSIONS.items() if "job" not in state), next(iter(SESSIONS)))
             SESSIONS.pop(oldest, None)
             LOCKS.pop(oldest, None)
     return g.sid
@@ -92,6 +93,22 @@ def renew_session():
 STATE = LocalProxy(lambda: SESSIONS[sid()])
 CREATE_LOCK = LocalProxy(lambda: LOCKS[sid()])
 TOKEN_LOCK = threading.Lock()  # duas renovações juntas poderiam invalidar o login salvo
+
+
+# Só roda script marcado com o número do pedido; imagens só das capas do Spotify e do YouTube.
+# form-action inclui o Spotify porque colar um link pode redirecionar para o login.
+POLICY = ("default-src 'self'; script-src 'nonce-{}'; style-src 'self' 'unsafe-inline'; "
+          "img-src 'self' data: blob: https://*.scdn.co https://i.ytimg.com; object-src 'none'; "
+          "base-uri 'none'; form-action 'self' https://accounts.spotify.com; frame-ancestors 'none'")
+HEADERS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
+           "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
+
+
+@app.template_global()  # global: os moldes importados não recebem o contexto da página
+def nonce():
+    if "nonce" not in g:
+        g.nonce = secrets.token_urlsafe(16)
+    return g.nonce
 
 
 def csrf_for(session):
@@ -136,8 +153,9 @@ def check_csrf():
 
 
 @app.after_request
-def no_framing(response):
-    response.headers["X-Frame-Options"] = "DENY"
+def protect(response):
+    response.headers.update(HEADERS)
+    response.headers["Content-Security-Policy"] = POLICY.format(nonce())
     if g.get("new_cookie"):  # shortcut: sem Secure porque é http em 127.0.0.1; ligar quando houver https
         response.set_cookie(COOKIE, g.sid, max_age=365 * 24 * 3600, httponly=True, samesite="Lax")
     return response
@@ -910,6 +928,9 @@ def already_running(port=8888):
 
 
 class Handler(WSGIRequestHandler):
+    def version_string(self):
+        return "MixPonte"  # sem dizer as versões do Python e do servidor
+
     def log_request(self, *args):
         self.path = self.path.split("?")[0]  # a volta do login traz o code na URL
         super().log_request(*args)
