@@ -31,11 +31,11 @@ Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e
 
 Em cada música de "Conferir" ou "Não encontradas", **Buscar outro nome** procura no Spotify o que você escrever e mostra até 5 resultados para escolher. O que já estava marcado continua marcado, e nada entra na playlist sem o clique de criar ou acrescentar.
 
-Você entra no Spotify uma vez: o login fica salvo em `.token.json`, na pasta do programa. Quem tiver esse arquivo consegue alterar suas playlists privadas; não o compartilhe. "Sair ou trocar de conta" apaga o arquivo.
+Você entra no Spotify uma vez em cada navegador: o login fica salvo na pasta `.contas/logins`, dentro da pasta do programa. Quem tiver esses arquivos consegue alterar suas playlists privadas; não os compartilhe. "Sair ou trocar de conta" apaga o do seu navegador. Cada navegador tem sua própria conferência, e um não vê a do outro.
 
 No fim da prévia e do resultado dá para **baixar a lista original** inteira, na ordem lida: em `.txt` (`Artista - Música`, só com o primeiro artista, que você pode colar de volta no app) ou em `.csv` para o Excel.
 
-**Histórico**, no topo, mostra as playlists criadas: data, nome, link e quantidade de músicas. Fica em `.historico.json`, na pasta do programa; apague o arquivo para limpar. Sair do Spotify não apaga o histórico.
+**Histórico**, no topo, mostra as playlists criadas: data, nome, link e quantidade de músicas. Cada conta do Spotify tem o seu, na pasta `.contas/historicos`; apague o arquivo para limpar. Sair do Spotify não apaga o histórico, mas ele só aparece para a mesma conta.
 
 Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.
 

@@ -4,5 +4,6 @@ __pycache__/
 .token.json
 .resultados.jsonl
 .historico.json
+.contas/
 .buscas.json
 .buscas.json.tmp

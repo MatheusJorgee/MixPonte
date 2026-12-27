@@ -125,8 +125,26 @@ def refresh(client_id, refresh_token):
         return body["access_token"], body.get("refresh_token") or refresh_token
 
 
-def save_refresh(token, path=".token.json"):
-    Path(path).write_text(json.dumps({"refresh_token": token, "scope": SCOPE}), encoding="utf-8")
+def me(token):
+    """O id da conta (não pede escopo)."""
+    body = _call("GET", f"{API}/me", headers=_auth(token))
+    with _complete():
+        return str(body["id"])
+
+
+def save_refresh(token, path=".token.json", user=None):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    saved = {"refresh_token": token, "scope": SCOPE, **({"user": user} if user else {})}
+    Path(path).write_text(json.dumps(saved), encoding="utf-8")
+
+
+def load_user(path):
+    """A conta do login salvo, ou None."""
+    try:
+        user = json.loads(Path(path).read_text(encoding="utf-8")).get("user")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return user if isinstance(user, str) and user else None
 
 
 def load_refresh(path=".token.json"):

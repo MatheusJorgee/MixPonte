@@ -2,13 +2,16 @@
 import base64
 import csv
 import hashlib
+import hmac
 import io
 import json
 import os
+import re
 import secrets
 import socket
 import threading
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +19,8 @@ from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, redirect, render_template, request
+from flask import Flask, Response, abort, g, redirect, render_template, request
+from werkzeug.local import LocalProxy
 from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler
 
@@ -28,9 +32,10 @@ from youtube import find_song, has_link, personal, playlist_id, read_mix, read_p
 load_dotenv()
 
 APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
-TOKEN_FILE = APP_DIR / ".token.json"
+TOKEN_FILE = APP_DIR / ".token.json"  # de antes das contas separadas: só é apagado no primeiro login
+DATA_DIR = APP_DIR / ".contas"  # logins (um por navegador) e históricos (um por conta do Spotify)
 LOG_FILE = APP_DIR / ".resultados.jsonl"
-HISTORY_FILE = APP_DIR / ".historico.json"  # um JSON por linha; só cresce, e uma linha estragada não leva as outras
+HISTORY_FILE = APP_DIR / ".historico.json"  # de antes das contas separadas: vai para a primeira que entrar
 SEARCHES = SearchCache(APP_DIR / ".buscas.json")  # só músicas públicas: nada de token ou conta
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
@@ -50,12 +55,64 @@ app = Flask(__name__)
 app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]  # barra DNS rebinding
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
-# Um único usuário: o estado vive na memória deste processo; só o login (refresh token) vai para o disco.
-# STATE["job"] junta id, origem, músicas, resultados e playlist: uma leitura nova troca o objeto inteiro.
-STATE = {}
-CREATE_LOCK = threading.Lock()  # preso enquanto uma playlist está sendo criada ou alterada
+# Cada navegador tem sua sessão (cookie): estado, login, trava e token de formulário próprios.
+# STATE é o da sessão do pedido; STATE["job"] junta id, origem, músicas, resultados e playlist.
+# shortcut: as sessões vivem na memória de um processo; com mais de um servidor, levar para um banco
+COOKIE = "mixponte"
+MAX_SESSIONS = 1000  # as mais antigas saem; quem tinha login salvo continua logado
+SESSIONS = defaultdict(dict)
+LOCKS = defaultdict(threading.Lock)  # preso enquanto uma playlist está sendo criada ou alterada
+SECRET = secrets.token_bytes(32)
+
+
+def new_sid():
+    return secrets.token_urlsafe(32)
+
+
+def sid():
+    if "sid" not in g:
+        value = request.cookies.get(COOKIE, "")
+        g.new_cookie = not re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
+        g.sid = new_sid() if g.new_cookie else value
+        while len(SESSIONS) >= MAX_SESSIONS and g.sid not in SESSIONS:
+            oldest = next(iter(SESSIONS))
+            SESSIONS.pop(oldest, None)
+            LOCKS.pop(oldest, None)
+    return g.sid
+
+
+def renew_session():
+    """Id novo depois do login: um cookie plantado antes não leva à conta."""
+    old, fresh = sid(), new_sid()
+    SESSIONS[fresh] = SESSIONS.pop(old, {})
+    g.sid, g.new_cookie = fresh, True
+    token_file(old).unlink(missing_ok=True)
+
+
+STATE = LocalProxy(lambda: SESSIONS[sid()])
+CREATE_LOCK = LocalProxy(lambda: LOCKS[sid()])
 TOKEN_LOCK = threading.Lock()  # duas renovações juntas poderiam invalidar o login salvo
-CSRF = secrets.token_urlsafe(32)
+
+
+def csrf_for(session):
+    return hmac.new(SECRET, session.encode(), "sha256").hexdigest()
+
+
+def private(folder, key):
+    return DATA_DIR / folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+
+
+def token_file(session=None):
+    return private("logins", session or sid())
+
+
+def history_file(user):
+    return private("historicos", user)
+
+
+def current_user():
+    """A conta do Spotify desta sessão, ou None."""
+    return STATE.get("user") or spotify.load_user(token_file())
 
 
 def client_id():
@@ -69,18 +126,20 @@ def mss(seconds):
 
 @app.context_processor
 def context():
-    return {"csrf": CSRF}
+    return {"csrf": csrf_for(sid())}
 
 
 @app.before_request
 def check_csrf():
-    if request.method == "POST" and not secrets.compare_digest(request.form.get("csrf", "").encode(), CSRF.encode()):
+    if request.method == "POST" and not secrets.compare_digest(request.form.get("csrf", "").encode(), csrf_for(sid()).encode()):
         abort(400)
 
 
 @app.after_request
 def no_framing(response):
     response.headers["X-Frame-Options"] = "DENY"
+    if g.get("new_cookie"):  # shortcut: sem Secure porque é http em 127.0.0.1; ligar quando houver https
+        response.set_cookie(COOKIE, g.sid, max_age=365 * 24 * 3600, httponly=True, samesite="Lax")
     return response
 
 
@@ -103,14 +162,22 @@ def authorize_url():
 
 
 def logged():
-    return "token" in STATE or spotify.load_refresh(TOKEN_FILE) is not None
+    return "token" in STATE or spotify.load_refresh(token_file()) is not None
 
 
 def keep_login(access, refresh_token):
-    STATE.update(token=access, expires=time.time() + TOKEN_SECONDS)
+    user = current_user()
+    if not user:
+        try:
+            user = spotify.me(access)
+        except spotify.SpotifyError:  # entrar não depende disso: sem a conta, só o histórico não aparece
+            app.logger.warning("O Spotify não disse qual é a conta", exc_info=True)
+    STATE.update(token=access, expires=time.time() + TOKEN_SECONDS, user=user)
+    if user:
+        adopt_history(user)
     STATE.pop("switch", None)
     try:
-        spotify.save_refresh(refresh_token, TOKEN_FILE)
+        spotify.save_refresh(refresh_token, token_file(), user)
     except OSError:
         app.logger.warning("Não foi possível gravar o arquivo de login")
         STATE["notice"] = "Não foi possível salvar o login neste computador: será preciso entrar de novo depois."
@@ -122,16 +189,27 @@ def current_token():
         if "token" in STATE and time.time() < STATE["expires"]:
             return STATE["token"]
         STATE.pop("token", None)
-        saved = spotify.load_refresh(TOKEN_FILE)
+        saved = spotify.load_refresh(token_file())
         if not (saved and client_id()):
             return None
         try:
             access, refresh_token = spotify.refresh(client_id(), saved)
         except spotify.InvalidGrant:  # qualquer outro erro mantém o login salvo
-            spotify.forget_refresh(TOKEN_FILE)
+            spotify.forget_refresh(token_file())
             return None
         keep_login(access, refresh_token)
         return access
+
+
+def adopt_history(user):
+    """O histórico e o login de antes das contas separadas: o primeiro vai para a conta, o segundo sai."""
+    try:
+        TOKEN_FILE.unlink(missing_ok=True)
+        if HISTORY_FILE.is_file() and not history_file(user).exists():
+            history_file(user).parent.mkdir(parents=True, exist_ok=True)
+            HISTORY_FILE.replace(history_file(user))
+    except OSError:
+        app.logger.warning("Não foi possível trazer o histórico antigo")
 
 
 def ask_login():
@@ -239,7 +317,10 @@ def callback():
     code = request.args.get("code")
     if not (code and expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
         return back("Não foi possível confirmar o login. Cole o link ou a lista e tente de novo.")
-    keep_login(*spotify.get_token(client_id(), REDIRECT_URI, code, verifier))
+    tokens = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
+    STATE.pop("user", None)  # pode ter entrado outra conta
+    renew_session()
+    keep_login(*tokens)
     return redirect("/review")
 
 
@@ -346,7 +427,7 @@ def cover_images(job):
     return list(dict.fromkeys(images))[:4]
 
 
-def remember(done):
+def remember(done, user=None):
     """Uma linha a cada criação ou mudança; na leitura vale a última de cada playlist."""
     entry = {"data": datetime.now().isoformat(timespec="seconds"), "nome": done["name"], "link": done["url"],
              "quantidade": len(done["added"])}
@@ -355,17 +436,24 @@ def remember(done):
     # o app não lê a playlist no Spotify (escopo): o que entrou fica anotado aqui
     if done.get("origem"):
         entry.update(origem=done["origem"], faixas=sorted(done["added"]))
+    user = user or current_user()
+    if not user:
+        return
     try:
-        with HISTORY_FILE.open("a", encoding="utf-8") as file:
+        history_file(user).parent.mkdir(parents=True, exist_ok=True)
+        with history_file(user).open("a", encoding="utf-8") as file:
             file.write("\n" + json.dumps(entry))  # quebra antes: a última linha pode estar pela metade
     except OSError:
         app.logger.warning("Não foi possível gravar o histórico")
 
 
-def read_history():
+def read_history(user=None):
     """Da mais nova para a mais antiga; o que não der para ler é pulado."""
+    user = user or current_user()
+    if not user:
+        return []
     try:
-        lines = HISTORY_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = history_file(user).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     entries = {}
@@ -804,11 +892,11 @@ def logout():
         return page(notice=CREATING)
     try:
         with TOKEN_LOCK:  # uma renovação em andamento regravaria o arquivo depois de apagado
-            spotify.forget_refresh(TOKEN_FILE)
+            spotify.forget_refresh(token_file())
             STATE.clear()
             STATE["switch"] = True
     except OSError:
-        return page(notice="Não foi possível apagar o login salvo (.token.json). Apague o arquivo à mão.")
+        return page(notice="Não foi possível apagar o login salvo (pasta .contas/logins). Apague o arquivo à mão.")
     return back("Você saiu do Spotify neste computador.")
 
 
