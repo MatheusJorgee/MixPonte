@@ -1,0 +1,62 @@
+"""O modo publicado é decidido ao importar o app: cada caso roda num Python novo."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+
+import spotify
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run(code, **env):
+    env = {**os.environ, "SPOTIFY_CLIENT_ID": "x", "PUBLIC_URL": "https://ponte.example",
+           "MIXPONTE_KEY": Fernet.generate_key().decode(), **env}
+    return subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_publicado_liga_https_cookie_seguro_e_so_o_proprio_endereco():
+    out = run("""
+import json, app
+client = app.app.test_client()
+page = client.get("/", base_url="https://ponte.example")
+other = client.get("/", base_url="https://outro.example")
+print(json.dumps([page.status_code, page.headers["Set-Cookie"], page.headers["Strict-Transport-Security"],
+                  other.status_code, app.REDIRECT_URI]))
+""")
+    status, cookie, hsts, other, redirect = json.loads(out.stdout)
+    assert (status, other, redirect) == (200, 400, "https://ponte.example/callback")
+    assert cookie.startswith("__Host-mixponte=") and "Secure" in cookie and "HttpOnly" in cookie
+    assert "max-age" in hsts
+
+
+def test_o_limite_conta_quem_visita_e_nao_o_proxy():
+    out = run("""
+import app
+app.MAX_POSTS = 1
+app.check_csrf.__code__ = (lambda: None).__code__
+def send(who):
+    return app.app.test_client().post("/logout", base_url="https://ponte.example",
+                                      headers={"X-Forwarded-For": who}).status_code
+print(send("1.1.1.1"), send("2.2.2.2"), send("1.1.1.1"))
+""")
+    codes = out.stdout.split()
+    assert codes[1] != "429" and codes[2] == "429", out.stderr
+
+
+def test_nao_sobe_publicado_sem_protecao():
+    assert "https" in run("import app", PUBLIC_URL="http://ponte.example").stderr
+    assert "MIXPONTE_KEY" in run("import app", MIXPONTE_KEY="").stderr
+
+
+def test_login_gravado_criptografado(tmp_path, monkeypatch):
+    path = tmp_path / "login.json"
+    monkeypatch.setenv("MIXPONTE_KEY", Fernet.generate_key().decode())
+    spotify.save_refresh("segredo-do-login", path, "usuario")
+    assert "segredo-do-login" not in path.read_text()
+    assert spotify.load_refresh(path) == "segredo-do-login"
+    monkeypatch.setenv("MIXPONTE_KEY", Fernet.generate_key().decode())
+    assert spotify.load_refresh(path) is None

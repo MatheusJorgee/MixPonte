@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -10,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import requests
+from cryptography.fernet import Fernet, InvalidToken
 
 from matching import Track
 
@@ -132,9 +134,18 @@ def me(token):
         return str(body["id"]), str(body.get("display_name") or body["id"])
 
 
+def _cipher():
+    """Com MIXPONTE_KEY o login é gravado criptografado; sem ela, como está."""
+    key = os.environ.get("MIXPONTE_KEY", "").strip()
+    return Fernet(key) if key else None
+
+
 def save_refresh(token, path=".token.json", user=None, name=None):
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # em servidor, só o dono lê
-    saved = {"refresh_token": token, "scope": SCOPE, **({"user": user} if user else {}),
+    cipher = _cipher()
+    if cipher:
+        token = cipher.encrypt(token.encode()).decode()
+    saved = {"refresh_token": token, "scope": SCOPE, **({"encrypted": True} if cipher else {}), **({"user": user} if user else {}),
              **({"name": name} if name else {})}
     Path(path).touch(mode=0o600)
     Path(path).chmod(0o600)
@@ -163,7 +174,15 @@ def load_refresh(path=".token.json"):
     if not isinstance(saved, dict) or saved.get("scope") != SCOPE:
         return None
     token = saved.get("refresh_token")
-    return token if isinstance(token, str) and token else None
+    if not (isinstance(token, str) and token):
+        return None
+    if not saved.get("encrypted"):  # de antes da chave: passa a ser criptografado na próxima gravação
+        return token
+    cipher = _cipher()
+    try:
+        return cipher.decrypt(token.encode()).decode() if cipher else None
+    except InvalidToken:  # chave trocada: a pessoa entra de novo
+        return None
 
 
 def forget_refresh(path=".token.json"):

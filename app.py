@@ -20,10 +20,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
+from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 from flask import Flask, Response, abort, g, redirect, render_template, request
+from waitress import serve
 from werkzeug.local import LocalProxy
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
 
 import spotify
@@ -32,6 +35,9 @@ from matching import Track, classify, clean, read_list, write_list
 from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
 load_dotenv()
+# vazio = só neste computador. Com endereço https, liga o modo publicado (README, "Publicar")
+PUBLIC = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+URL = PUBLIC or "http://127.0.0.1:8888"
 
 APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
 TOKEN_FILE = APP_DIR / ".token.json"  # de antes das contas separadas: só é apagado no primeiro login
@@ -41,12 +47,12 @@ HISTORY_FILE = APP_DIR / ".historico.json"  # de antes das contas separadas: vai
 SEARCHES = SearchCache(APP_DIR / ".buscas.json")  # só músicas públicas: nada de token ou conta
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
-REDIRECT_URI = "http://127.0.0.1:8888/callback"
+REDIRECT_URI = URL + "/callback"
 NO_CLIENT_ID = "Falta o SPOTIFY_CLIENT_ID no arquivo .env. Veja o README e reinicie o programa."
 CHECK = "Confira no Spotify se a playlist foi criada antes de tentar de novo."
 UNEXPECTED = f"Algo não saiu como esperado. {CHECK}"
 CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a página."
-ERRORS = {400: "Pedido inválido ou formulário expirado. Abra http://127.0.0.1:8888 e tente de novo.",
+ERRORS = {400: "Pedido inválido ou formulário expirado. " f"Abra {URL} e tente de novo.",
           404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
           413: "Arquivo grande demais. Escolha uma imagem menor.",
           429: "Muitos pedidos seguidos. Espere um minuto e tente de novo."}
@@ -61,8 +67,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # Cada navegador tem sua sessão (cookie): estado, login, trava e token de formulário próprios.
 # STATE é o da sessão do pedido; STATE["job"] junta id, origem, músicas, resultados e playlist.
 # shortcut: as sessões vivem na memória de um processo; com mais de um servidor, levar para um banco
-COOKIE = "mixponte"
-URL = "http://127.0.0.1:8888"
+COOKIE = "__Host-mixponte" if PUBLIC else "mixponte"  # __Host-: outro endereço não planta nem sobrescreve
 MAX_SESSIONS = 1000  # saem primeiro as sem nada em andamento; quem tinha login salvo continua logado
 SESSIONS = defaultdict(dict)
 LOCKS = defaultdict(threading.Lock)  # preso enquanto uma playlist está sendo criada ou alterada
@@ -113,6 +118,19 @@ POLICY = ("default-src 'self'; script-src 'nonce-{}'; style-src 'self' 'unsafe-i
           "base-uri 'none'; form-action 'self' https://accounts.spotify.com; frame-ancestors 'none'")
 HEADERS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
            "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
+
+if PUBLIC:  # melhor não subir do que subir sem proteção
+    address = urlsplit(PUBLIC)
+    if address.scheme != "https" or not address.hostname:
+        sys.exit("PUBLIC_URL precisa ser um endereço https://")
+    try:
+        Fernet(os.environ.get("MIXPONTE_KEY", ""))
+    except ValueError:
+        sys.exit("Falta MIXPONTE_KEY válida: é ela que criptografa os logins salvos (README, \"Publicar\").")
+    app.config["TRUSTED_HOSTS"] = [address.hostname]
+    HEADERS["Strict-Transport-Security"] = "max-age=31536000"
+    # o limite por minuto precisa do endereço de quem visita, não o do proxy que faz o https
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(os.environ.get("PROXY_HOPS", "1")), x_proto=0, x_host=0)
 
 
 @app.template_global()  # global: os moldes importados não recebem o contexto da página
@@ -197,8 +215,8 @@ def throttle():
 def protect(response):
     response.headers.update(HEADERS)
     response.headers["Content-Security-Policy"] = POLICY.format(nonce())
-    if g.get("new_cookie"):  # shortcut: sem Secure porque é http em 127.0.0.1; ligar quando houver https
-        response.set_cookie(COOKIE, g.sid, max_age=365 * 24 * 3600, httponly=True, samesite="Lax")
+    if g.get("new_cookie"):  # sem Secure só no computador, que é http em 127.0.0.1
+        response.set_cookie(COOKIE, g.sid, max_age=365 * 24 * 3600, httponly=True, samesite="Lax", secure=bool(PUBLIC))
     return response
 
 
@@ -263,6 +281,8 @@ def current_token():
 
 def adopt_history(user):
     """O histórico e o login de antes das contas separadas: o primeiro vai para a conta, o segundo sai."""
+    if PUBLIC:  # num servidor, o primeiro a entrar é um desconhecido
+        return
     try:
         TOKEN_FILE.unlink(missing_ok=True)
         if HISTORY_FILE.is_file() and not history_file(user).exists():
@@ -468,6 +488,8 @@ def log_results(results):
     def data(track):
         return {"titulo": track.title, "artistas": track.artists, "duracao": track.seconds}
 
+    if PUBLIC:  # o registro serve para afinar a busca no computador; publicado, juntaria o que cada um ouve
+        return
     now = datetime.now().isoformat(timespec="seconds")
     lines = [json.dumps({"data": now, "origem": data(r["source"]), "status": r["status"],
                          "candidatos": [data(c) for c in r["candidates"]]}, ensure_ascii=False) + "\n"
@@ -986,6 +1008,10 @@ class Server(ThreadedWSGIServer):
 
 
 def main():
+    if PUBLIC:  # o https fica com o proxy do serviço; BIND=0.0.0.0 só se ele vier de fora da máquina
+        serve(app, host=os.environ.get("BIND", "127.0.0.1"), port=int(os.environ.get("PORT", "8888")), threads=16,
+              ident="MixPonte", max_request_body_size=9 * 1024 * 1024, clear_untrusted_proxy_headers=False)
+        return
     try:
         server = Server("127.0.0.1", 8888, app, handler=Handler)
     except SystemExit:  # o Werkzeug sai assim quando a porta está ocupada

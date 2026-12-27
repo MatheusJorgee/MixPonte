@@ -50,3 +50,17 @@ No Explorador de Arquivos, clique com o botão direito em `MixPonte.bat`, escolh
 ## Testes
 
     .venv\Scripts\python -m pytest -v
+
+## Publicar
+
+No seu computador nada disto é preciso. Para colocar num servidor, defina as variáveis de ambiente:
+
+- `PUBLIC_URL`: o endereço do site, com `https://`. Liga o modo publicado.
+- `MIXPONTE_KEY`: criptografa os logins salvos. Gere uma vez com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` e guarde no cofre de segredos do serviço, nunca no git. Se trocar, todos entram de novo.
+- `SPOTIFY_CLIENT_ID`: como no computador.
+- `PORT` e `BIND`: porta (8888) e interface (127.0.0.1). Em serviços como Render, Railway e Fly.io use `BIND=0.0.0.0`.
+- `PROXY_HOPS`: quantos proxies há na frente do app (1). Um número maior que o real deixa burlar o limite por minuto.
+
+No painel do Spotify, cadastre `PUBLIC_URL` + `/callback` como Redirect URI. Depois rode `python app.py`.
+
+O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória dele. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas`, o `.historico.json` nem o `.resultados.jsonl` do seu computador. E o Spotify libera o app para apenas 5 contas cadastradas enquanto ele estiver em modo de desenvolvimento.
