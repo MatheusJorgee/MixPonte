@@ -141,6 +141,7 @@ def _cipher():
 
 
 def save_refresh(token, path=".token.json", user=None, name=None):
+    Path(path).parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # .contas também
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # em servidor, só o dono lê
     cipher = _cipher()
     if cipher:

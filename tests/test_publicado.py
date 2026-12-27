@@ -60,3 +60,15 @@ def test_login_gravado_criptografado(tmp_path, monkeypatch):
     assert spotify.load_refresh(path) == "segredo-do-login"
     monkeypatch.setenv("MIXPONTE_KEY", Fernet.generate_key().decode())
     assert spotify.load_refresh(path) is None
+
+
+def test_bind_em_branco_fica_so_neste_computador():
+    out = run("""
+import app
+seen = {}
+app.serve = lambda _, **where: seen.update(where)
+app.main()
+address = seen["sockets"][0].getsockname()[0] if "sockets" in seen else seen["host"]
+print(address)
+""", BIND="", PORT="0", PROXY_HOPS="")
+    assert out.stdout.strip() == "127.0.0.1", out.stderr

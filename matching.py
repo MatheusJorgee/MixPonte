@@ -32,18 +32,20 @@ SEPARATOR = r"\s+[-–—]\s+"
 
 def read_list(text):
     """Uma música por linha, "Artista - Música": (nome, faixas, sem capa, aviso de corte)."""
-    tracks = []
+    tracks, total = [], 0
     for line in text.splitlines():
         line = re.sub(NUMBER, "", line[:200]).strip()
         if not line:
             continue
         parts = re.split(SEPARATOR, line, maxsplit=1)
-        tracks.append(Track(parts[-1], parts[:-1], 0))
+        total += 1
+        if total <= LIMIT:  # das demais só a contagem: uma lista enorme não vira milhões de objetos
+            tracks.append(Track(parts[-1], parts[:-1], 0))
     if not tracks:
         raise ValueError("Cole pelo menos uma música, uma por linha.")
-    left = len(tracks) - LIMIT
-    note = f"A lista tem {len(tracks)} músicas; usei as {LIMIT} primeiras ({left} ficaram de fora)." if left > 0 else ""
-    return "Minha lista", tracks[:LIMIT], None, note
+    left = total - LIMIT
+    note = f"A lista tem {total} músicas; usei as {LIMIT} primeiras ({left} ficaram de fora)." if left > 0 else ""
+    return "Minha lista", tracks, None, note
 
 
 def write_list(tracks):

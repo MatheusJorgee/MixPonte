@@ -4,6 +4,7 @@ import csv
 import hashlib
 import hmac
 import io
+import ipaddress
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import time
 import webbrowser
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,6 +26,7 @@ from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 from flask import Flask, Response, abort, g, redirect, render_template, request
 from waitress import serve
+from werkzeug.datastructures import MultiDict
 from werkzeug.local import LocalProxy
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -36,7 +39,13 @@ from youtube import find_song, has_link, personal, playlist_id, read_mix, read_p
 
 load_dotenv()
 # vazio = só neste computador. Com endereço https, liga o modo publicado (README, "Publicar")
-PUBLIC = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+
+
+def setting(name, default=""):
+    return os.environ.get(name, "").strip() or default  # "NOME=" em branco no .env vale o padrão
+
+
+PUBLIC = setting("PUBLIC_URL").rstrip("/")
 URL = PUBLIC or "http://127.0.0.1:8888"
 
 APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
@@ -54,11 +63,17 @@ UNEXPECTED = f"Algo não saiu como esperado. {CHECK}"
 CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a página."
 ERRORS = {400: "Pedido inválido ou formulário expirado. " f"Abra {URL} e tente de novo.",
           404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
-          413: "Arquivo grande demais. Escolha uma imagem menor.",
+          413: "Envio grande demais. Escolha uma imagem menor ou uma lista mais curta.",
           429: "Muitos pedidos seguidos. Espere um minuto e tente de novo."}
 EXPIRED = "Essa revisão não vale mais. Cole o link ou a lista de novo."
 PICK_ONE = "Marque pelo menos uma música."
 MAX_HITS = 5  # resultados mostrados em uma busca à mão
+MAX_FORM = 256 * 1024  # envio sem arquivo: sobra para uma lista grande, e não pesa na memória
+MAX_PLAYLISTS = 200  # guardadas no histórico de cada conta
+# trabalho lento em outros serviços nunca ocupa os 16 pedidos simultâneos do servidor
+READS = threading.BoundedSemaphore(8)  # leituras do YouTube e trocas de código no Spotify
+SEARCHING = threading.BoundedSemaphore(4)  # buscas de listas inteiras
+HISTORY_LOCK = threading.Lock()
 
 app = Flask(__name__)
 app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]  # barra DNS rebinding
@@ -130,7 +145,7 @@ if PUBLIC:  # melhor não subir do que subir sem proteção
     app.config["TRUSTED_HOSTS"] = [address.hostname]
     HEADERS["Strict-Transport-Security"] = "max-age=31536000"
     # o limite por minuto precisa do endereço de quem visita, não o do proxy que faz o https
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(os.environ.get("PROXY_HOPS", "1")), x_proto=0, x_host=0)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(setting("PROXY_HOPS", "1")), x_proto=0, x_host=0)
 
 
 @app.template_global()  # global: os moldes importados não recebem o contexto da página
@@ -181,9 +196,27 @@ def context():
 
 
 @app.before_request
+def limit_body():
+    if request.mimetype != "multipart/form-data":  # arquivo vai para o disco; o resto fica na memória
+        request.max_content_length = MAX_FORM
+
+
+@app.before_request
 def check_csrf():
     if request.method == "POST" and not secrets.compare_digest(request.form.get("csrf", "").encode(), csrf_for(sid()).encode()):
+        if PUBLIC:  # publicado, envio recusado também conta; no computador, um site qualquer travaria o dono
+            throttle()
         abort(400)
+
+
+@contextmanager
+def slot(places):
+    if not places.acquire(blocking=False):
+        abort(429)
+    try:
+        yield
+    finally:
+        places.release()
 
 
 # Freio contra robôs: cada envio pode ler o YouTube ou buscar no Spotify.
@@ -195,14 +228,17 @@ POSTS_LOCK = threading.Lock()
 
 @app.before_request
 def throttle():
-    if request.method != "POST":
+    if request.method != "POST" and request.path != "/callback":  # a volta do login chama o Spotify
         return
+    who = request.remote_addr or ""
+    if ":" in who:  # IPv6: quem tem um endereço costuma ter o bloco /64 inteiro
+        who = str(ipaddress.ip_network(f"{who}/64", strict=False))
     now = time.monotonic()
     with POSTS_LOCK:
         if len(POSTS) > MAX_SESSIONS:  # muitos endereços: descartar os já vencidos
             for address in [a for a, times in POSTS.items() if now - times[-1] > 60]:
                 del POSTS[address]
-        times = POSTS[request.remote_addr]
+        times = POSTS[who]
         while times and now - times[0] > 60:
             times.popleft()
         if len(times) >= MAX_POSTS:
@@ -286,7 +322,7 @@ def adopt_history(user):
     try:
         TOKEN_FILE.unlink(missing_ok=True)
         if HISTORY_FILE.is_file() and not history_file(user).exists():
-            history_file(user).parent.mkdir(parents=True, exist_ok=True)
+            private_dirs(history_file(user).parent)
             HISTORY_FILE.replace(history_file(user))
     except OSError:
         app.logger.warning("Não foi possível trazer o histórico antigo")
@@ -374,7 +410,8 @@ def mix():
         return reuse(before)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
-    title, tracks, video, note = read()
+    with slot(READS):
+        title, tracks, video, note = read()
     if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
         return page(notice=CREATING)
     try:
@@ -401,7 +438,8 @@ def callback():
     code = request.args.get("code")
     if not code:
         return back(wrong)
-    tokens = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
+    with slot(READS):
+        tokens = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
     STATE.pop("user", None)  # pode ter entrado outra conta
     renew_session()
     keep_login(*tokens)
@@ -495,7 +533,7 @@ def log_results(results):
                          "candidatos": [data(c) for c in r["candidates"]]}, ensure_ascii=False) + "\n"
              for r in results]
     try:
-        with LOG_FILE.open("a", encoding="utf-8") as file:
+        with open(LOG_FILE, "a", encoding="utf-8", opener=only_owner) as file:
             file.writelines(lines)
     except OSError:
         app.logger.warning("Não foi possível gravar o registro de resultados")
@@ -526,11 +564,41 @@ def remember(done, user=None):
     if not user:
         return
     try:
-        history_file(user).parent.mkdir(parents=True, exist_ok=True)
-        with history_file(user).open("a", encoding="utf-8") as file:
-            file.write("\n" + json.dumps(entry))  # quebra antes: a última linha pode estar pela metade
+        with HISTORY_LOCK:
+            write_history(history_file(user), entry)
     except OSError:
         app.logger.warning("Não foi possível gravar o histórico")
+
+
+def private_dirs(folder):
+    for directory in (DATA_DIR, folder):  # um de cada vez: mkdir só aplica o modo na última pasta
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+def only_owner(path, flags):
+    return os.open(path, flags, 0o600)
+
+
+def write_history(path, entry):
+    """Uma linha por playlist, com a data da criação; só as mais novas ficam."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="surrogateescape").split("\n")
+    except FileNotFoundError:
+        lines = []
+    entries, unreadable = {}, []
+    for line in [*lines, json.dumps(entry)]:
+        try:
+            item = json.loads(line)
+            old = entries.get(item["link"])
+            entries[item["link"]] = {**item, "data": old["data"]} if old else item
+        except (ValueError, KeyError, TypeError, RecursionError):
+            if line:
+                unreadable.append(line)  # o que não se entende não é apagado
+    private_dirs(path.parent)
+    temporary = path.with_suffix(".tmp")
+    with open(temporary, "w", encoding="utf-8", errors="surrogateescape", newline="", opener=only_owner) as file:
+        file.write("\n".join(unreadable + [json.dumps(item) for item in list(entries.values())[-MAX_PLAYLISTS:]]))
+    os.replace(temporary, path)
 
 
 def read_history(user=None):
@@ -618,6 +686,12 @@ def show_done(job, fresh=False):
                            personal=job["personal"], notice=STATE.pop("notice", None), **labels(job))
 
 
+def waiting(job, busy=False):
+    """A tela de espera; busy: a busca já roda em outro pedido, então só olhar de novo daqui a pouco."""
+    html = render_template("wait.html", total=len(job["tracks"]), busy=busy, logged=logged(), **labels(job))
+    return html, {"Refresh": "3"} if busy else {}
+
+
 @app.get("/review")
 def review():
     job = STATE.get("job")
@@ -633,16 +707,27 @@ def review():
     fresh = "results" not in job
     if fresh and request.headers.get("Sec-Fetch-Dest") == "document" and "buscar" not in request.args:
         # o navegador mostra a conversa na hora; é ela que pede a busca e acompanha o progresso
-        return render_template("wait.html", total=len(job["tracks"]), logged=logged(), **labels(job))
+        return waiting(job)
     if fresh:
         # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        with job.setdefault("searching", threading.Lock()):  # recarregar várias vezes não multiplica as buscas
+        # recarregar várias vezes não multiplica as buscas nem deixa pedidos parados esperando
+        lock = job.setdefault("searching", threading.Lock())
+        if not lock.acquire(blocking=False):
+            return waiting(job, busy=True)
+        try:
             if "results" not in job:
-                results = find_all(token, job)
+                if not SEARCHING.acquire(blocking=False):
+                    return waiting(job, busy=True)
+                try:
+                    results = find_all(token, job)
+                finally:
+                    SEARCHING.release()
                 if STATE.get("job") is not job:  # outro mix foi colado durante a busca
                     return redirect("/review")
                 job["results"] = results
                 log_results(results)
+        finally:
+            lock.release()
     # GET nunca cria: daqui sai só a prévia; quem cria é o POST /create
     groups = grouped(job["results"])
     form = job.get("form")  # depois de uma falha, as escolhas voltam como estavam
@@ -703,6 +788,12 @@ def current_job():
     return job if job and "results" in job and request.values.get("mix") == job["id"] else None
 
 
+def kept(form, results):
+    """Do que veio no envio, só o que as telas leem de volta: o resto não fica na memória."""
+    names = ["certa", *(f"{field}{n}" for n in range(len(results)) for field in ("escolha", "busca"))]
+    return MultiDict((name, value[:200]) for name in names for value in form.getlist(name)[:len(results)])
+
+
 def keep_preview(job):
     """Guarda o que foi preenchido na prévia; devolve (nome, capa)."""
     name = request.form.get("name", "").strip()[:100]
@@ -710,7 +801,7 @@ def keep_preview(job):
     # um byte além do limite basta para o Spotify recusar; o resto não fica na memória
     jpeg = (upload.read(spotify.MAX_COVER + 1) if upload else b"") or job.get("cover")
     if "done" not in job:
-        job.update(form=request.form, name=name, cover=jpeg)
+        job.update(form=kept(request.form, job["results"]), name=name, cover=jpeg)
     return name, jpeg
 
 
@@ -776,7 +867,7 @@ def search_by_hand():
     if not result:
         abort(400)
     if "done" in job:
-        job["add_form"] = request.form
+        job["add_form"] = kept(request.form, job["results"])
     else:
         keep_preview(job)
     text = request.form.get(f"busca{number}", "").strip()[:200]
@@ -1007,10 +1098,20 @@ class Server(ThreadedWSGIServer):
         super().server_bind()
 
 
+def exclusive_socket(host, port):
+    """No Windows o waitress deixaria outro programa escutar na mesma porta."""
+    server = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    server.bind((host, port))
+    return server
+
+
 def main():
     if PUBLIC:  # o https fica com o proxy do serviço; BIND=0.0.0.0 só se ele vier de fora da máquina
-        serve(app, host=os.environ.get("BIND", "127.0.0.1"), port=int(os.environ.get("PORT", "8888")), threads=16,
-              ident="MixPonte", max_request_body_size=9 * 1024 * 1024, clear_untrusted_proxy_headers=False)
+        host, port = setting("BIND", "127.0.0.1"), int(setting("PORT", "8888"))
+        where = {"sockets": [exclusive_socket(host, port)]} if os.name == "nt" else {"host": host, "port": port}
+        serve(app, **where, threads=16, ident="MixPonte", max_request_body_size=9 * 1024 * 1024,
+              clear_untrusted_proxy_headers=False)
         return
     try:
         server = Server("127.0.0.1", 8888, app, handler=Handler)

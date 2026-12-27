@@ -52,8 +52,8 @@
     asking = false;
   }
   function start() {
-    location.replace("/review?buscar=1");
-    follow();
+{% if not busy %}    location.replace("/review?buscar=1");
+{% endif %}    follow();
     setInterval(follow, 300);
   }
   addEventListener("load", () => setTimeout(start)); // depois do load: a página já foi pintada

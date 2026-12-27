@@ -26,6 +26,8 @@ def personal(url):
 def query(url):
     """Parâmetros de um link do YouTube ("v" também vem de youtu.be/ID e shorts/ID); vazio se não for um."""
     url = url.strip()
+    if len(url) > 2048:  # nenhum link de verdade chega perto; o urlparse guardaria o texto inteiro
+        return {}
     if "://" not in url:
         url = "https://" + url
     try:

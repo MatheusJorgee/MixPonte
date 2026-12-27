@@ -16,6 +16,7 @@ from werkzeug.serving import make_server
 
 import app as web
 import spotify
+import youtube
 from buscas import SearchCache
 from matching import Track, classify, read_list
 
@@ -420,7 +421,8 @@ def test_duas_buscas_ao_mesmo_tempo_criam_uma_playlist(client, fake, monkeypatch
     previews = slow.release(slow.submit(None, "/review"), slow.submit(None, "/review"))
     assert slow.calls == 0
     mix = mix_id(client.get("/review").text)
-    assert all(mix_id(page) == mix for page in previews)
+    # quem chega durante a busca do outro recebe a tela de espera, sem ficar parado no servidor
+    assert all("Procurando no Spotify" in page or mix_id(page) == mix for page in previews)
     pages = slow.release(slow.submit(mix, certa=["0"]), slow.submit(mix, certa=["0"]))
     assert all("playlist/abc" in page for page in pages) and slow.calls == 1
 
@@ -1715,3 +1717,71 @@ def test_conta_conectada_aparece_na_conferencia(client, fake):
     web.SESSIONS.clear()  # depois de reiniciar, o nome vem do login salvo
     client.set_cookie(web.COOKIE, client.get_cookie(web.COOKIE, domain="127.0.0.1").value, domain="127.0.0.1")
     assert "Ana &lt;b&gt;" in client.get("/").text
+
+
+def test_envio_grande_sem_arquivo_e_recusado(client, fake):
+    response = post(client, "/mix", text="a\n" * 200_000)
+    assert response.status_code == 413 and fake.mixes == []
+
+
+def test_lista_enorme_vira_so_as_primeiras():
+    name, tracks, _, note = read_list("a\n" * 5000)
+    assert len(tracks) == 100 and "5000 músicas" in note
+
+
+def test_link_gigante_nao_vai_para_o_urlparse(monkeypatch):
+    monkeypatch.setattr("youtube.urlparse", lambda url: pytest.fail("não deveria ler"))
+    assert youtube.query("youtube.com/?v=" + "a" * 3000) == {}
+
+
+def test_publicado_o_envio_sem_token_tambem_conta(client, monkeypatch):
+    monkeypatch.setattr(web, "PUBLIC", "https://ponte.example")
+    monkeypatch.setattr(web, "MAX_POSTS", 1)
+    web.POSTS.clear()
+    codes = [client.post("/mix", base_url=BASE).status_code for _ in range(2)]
+    assert codes == [400, 429]
+
+
+def test_volta_do_login_entra_no_limite(client, monkeypatch):
+    monkeypatch.setattr(web, "MAX_POSTS", 1)
+    web.POSTS.clear()
+    codes = [client.get("/callback", base_url=BASE).status_code for _ in range(2)]
+    assert codes[1] == 429
+
+
+def test_ipv6_conta_o_bloco_inteiro(client, monkeypatch):
+    monkeypatch.setattr(web, "MAX_POSTS", 1)
+    web.POSTS.clear()
+    codes = [client.get("/callback", base_url=BASE, environ_base={"REMOTE_ADDR": f"2001:db8::{n}"}).status_code
+             for n in (1, 2)]
+    assert codes[1] == 429
+
+
+def test_sem_vaga_para_ler_o_youtube_responde_429(client, fake, monkeypatch):
+    monkeypatch.setattr(web, "READS", threading.BoundedSemaphore(1))
+    web.READS.acquire()
+    assert post(client, "/mix", text=LINK).status_code == 429
+
+
+def test_sessao_guarda_so_os_campos_usados():
+    form = web.MultiDict([("certa", "0"), ("escolha1", "x" * 999), ("lixo", "y"), ("csrf", "z")])
+    kept = web.kept(form, [{}, {}])
+    assert set(kept) == {"certa", "escolha1"} and len(kept["escolha1"]) == 200
+
+
+def test_historico_tem_uma_linha_por_playlist_e_um_limite(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "DATA_DIR", tmp_path / ".contas")
+    monkeypatch.setattr(web, "MAX_PLAYLISTS", 3)
+    link = "https://open.spotify.com/playlist/"
+    for number in [1, 1, 1, 2, 3, 4]:
+        web.remember({"name": f"n{number}", "url": link + str(number), "added": []}, "usuario")
+    assert len(web.history_file("usuario").read_text(encoding="utf-8").splitlines()) == 3
+    assert [entry["nome"] for entry in web.read_history("usuario")] == ["n4", "n3", "n2"]
+
+
+def test_busca_em_andamento_nao_segura_o_pedido(client, fake):
+    login(client)
+    web.SESSIONS[SID]["job"]["searching"] = busy = threading.Lock()
+    busy.acquire()
+    response = client.get("/review?buscar=1")
+    assert response.headers["Refresh"] == "3" and "location.replace" not in response.text and fake.queries == []
