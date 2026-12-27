@@ -126,27 +126,32 @@ def refresh(client_id, refresh_token):
 
 
 def me(token):
-    """O id da conta (não pede escopo)."""
+    """O id e o nome da conta (não pede escopo)."""
     body = _call("GET", f"{API}/me", headers=_auth(token))
     with _complete():
-        return str(body["id"])
+        return str(body["id"]), str(body.get("display_name") or body["id"])
 
 
-def save_refresh(token, path=".token.json", user=None):
+def save_refresh(token, path=".token.json", user=None, name=None):
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # em servidor, só o dono lê
-    saved = {"refresh_token": token, "scope": SCOPE, **({"user": user} if user else {})}
+    saved = {"refresh_token": token, "scope": SCOPE, **({"user": user} if user else {}),
+             **({"name": name} if name else {})}
     Path(path).touch(mode=0o600)
     Path(path).chmod(0o600)
     Path(path).write_text(json.dumps(saved), encoding="utf-8")
 
 
-def load_user(path):
+def load_user(path, key="user"):
     """A conta do login salvo, ou None."""
     try:
-        user = json.loads(Path(path).read_text(encoding="utf-8")).get("user")
+        value = json.loads(Path(path).read_text(encoding="utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
         return None
-    return user if isinstance(user, str) and user else None
+    return value if isinstance(value, str) and value else None
+
+
+def load_name(path):
+    return load_user(path, "name")
 
 
 def load_refresh(path=".token.json"):

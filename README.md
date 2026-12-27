@@ -31,7 +31,7 @@ Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e
 
 Em cada música de "Conferir" ou "Não encontradas", **Buscar outro nome** procura no Spotify o que você escrever e mostra até 5 resultados para escolher. O que já estava marcado continua marcado, e nada entra na playlist sem o clique de criar ou acrescentar.
 
-Você entra no Spotify uma vez em cada navegador: o login fica salvo na pasta `.contas/logins`, dentro da pasta do programa. Quem tiver esses arquivos consegue alterar suas playlists privadas; não os compartilhe. "Sair ou trocar de conta" apaga o do seu navegador. Cada navegador tem sua própria conferência, e um não vê a do outro.
+Você entra no Spotify uma vez em cada navegador: o login fica salvo na pasta `.contas/logins`, dentro da pasta do programa. Quem tiver esses arquivos consegue alterar suas playlists privadas; não os compartilhe. "Sair ou trocar de conta" apaga o do seu navegador. Use o MixPonte só em um computador em que você confia: o navegador envia o cookie do login a qualquer programa que responda em outra porta de 127.0.0.1. Confira o nome da conta antes de criar uma playlist. Cada navegador tem sua própria conferência, e um não vê a do outro.
 
 No fim da prévia e do resultado dá para **baixar a lista original** inteira, na ordem lida: em `.txt` (`Artista - Música`, só com o primeiro artista, que você pode colar de volta no app) ou em `.csv` para o Excel.
 

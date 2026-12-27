@@ -46,6 +46,7 @@
 
   {{ downloads(mix) }}
 
+  {% if account %}<p class="who">Vai para a conta <strong>{{ account }}</strong></p>{% endif %}
   {% if target %}
   <p><button class="ghost" data-wait>Criar uma playlist nova</button></p>
   <div class="go"><button name="destino" value="{{ target.link }}" data-playlist="{{ target.nome }}" data-wait>Adicionar as novas</button></div>

@@ -40,6 +40,7 @@ input[type=text]:hover, textarea:hover { border-color:var(--soft); }
 input::placeholder, textarea::placeholder { color:var(--soft); }
 input[type=file] { max-width:100%; font:inherit; }
 input[type=checkbox], input[type=radio] { width:1.15rem; height:1.15rem; margin:0; flex:none; accent-color:var(--accent); }
+.who { margin:0; text-align:center; color:var(--soft); overflow-wrap:anywhere; }
 .notice { border:1px solid var(--warn); background:var(--card); border-radius:14px; padding:.75rem 1rem; }
 
 /* céu: manchas grandes de cor, sem imagem nem filtro */
@@ -376,6 +377,7 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
 {% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet" title="Sair ou trocar de conta">{{ icon("out") }}<span>Sair ou trocar de conta</span></button></form>{% endif %}</nav>
 </header>
 <main id="main" class="{% block layout %}{% endblock %}">
+{% if account %}<p class="who">Spotify conectado: <strong>{{ account }}</strong></p>{% endif %}
 {% block notice %}{% if notice %}<p class="notice" role="alert">{{ notice }}</p>{% endif %}{% endblock %}
 {% block main %}{% endblock %}
 </main>

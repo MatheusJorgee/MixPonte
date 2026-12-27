@@ -114,7 +114,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(web, "TOKEN_FILE", tmp_path / ".token.json")
     monkeypatch.setattr(web, "DATA_DIR", tmp_path / ".contas")
     monkeypatch.setattr(web, "new_sid", lambda: SID)
-    monkeypatch.setattr(spotify, "me", lambda token: "usuario")
+    monkeypatch.setattr(spotify, "me", lambda token: ("usuario", "Ana <b>"))
     monkeypatch.setattr(web, "LOG_FILE", tmp_path / ".resultados.jsonl")
     monkeypatch.setattr(web, "HISTORY_FILE", tmp_path / ".historico.json", raising=False)
     monkeypatch.setattr(spotify, "get_token", lambda *args: ("token", "refresh"))
@@ -742,27 +742,43 @@ def test_outro_erro_ao_renovar_nao_apaga_o_login(client, fake, status):
     assert web.token_file(SID).exists()
 
 
-def test_percebe_que_ja_esta_aberto():
-    with socket.socket() as server:
-        server.bind(("127.0.0.1", 0))
-        port = server.getsockname()[1]
-        assert not web.already_running(port)
-        server.listen()
-        assert web.already_running(port)
+def test_ninguem_escuta_junto_na_porta():
+    server = web.Server("127.0.0.1", 0, web.app)
+    try:
+        with socket.socket() as intruder:
+            intruder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with pytest.raises(OSError):
+                intruder.bind(("127.0.0.1", server.server_port))
+    finally:
+        server.server_close()
 
 
-@pytest.mark.parametrize("running", [True, False])
-def test_nao_sobe_um_segundo_servidor(monkeypatch, running):
-    runs = []
-    monkeypatch.setattr(web, "already_running", lambda port=8888: running)
-    monkeypatch.setattr(web.app, "run", lambda **kw: runs.append(kw))
-    web.main()
-    assert len(runs) == (0 if running else 1)
+@pytest.mark.parametrize("taken", [True, False])
+def test_navegador_so_abre_se_a_porta_for_nossa(monkeypatch, taken):
+    opened = []
+
+    class Fake:
+        def __init__(self, *args, **kw):
+            if taken:
+                raise SystemExit(1)
+
+        def serve_forever(self):
+            pass
+
+    monkeypatch.setattr(web, "Server", Fake)
+    monkeypatch.setattr(web.webbrowser, "open", opened.append)
+    monkeypatch.setattr(web.sys, "argv", ["app.py", "--abrir"])
+    if taken:
+        with pytest.raises(SystemExit):
+            web.main()
+    else:
+        web.main()
+    assert opened == ([] if taken else [web.URL])
 
 
 def test_janela_do_atalho_so_fica_aberta_em_erro():
     bat = (Path(web.__file__).parent / "MixPonte.bat").read_text()
-    assert "if errorlevel 1 pause" in bat and "start http://127.0.0.1:8888" in bat
+    assert "if errorlevel 1 pause" in bat and "app.py --abrir" in bat and "start http" not in bat
 
 
 def test_mix_personalizado_avisa(client, fake):
@@ -1087,11 +1103,18 @@ def test_log_do_servidor_nao_mostra_o_code(client, fake, caplog):
 
 
 def test_servidor_usa_o_log_sem_code(monkeypatch):
-    runs = []
-    monkeypatch.setattr(web, "already_running", lambda: False)
-    monkeypatch.setattr(web.app, "run", lambda **kw: runs.append(kw))
+    built = []
+
+    class Fake:
+        def __init__(self, host, port, app, handler):
+            built.append((host, handler))
+
+        def serve_forever(self):
+            pass
+
+    monkeypatch.setattr(web, "Server", Fake)
     web.main()
-    assert runs[0]["request_handler"] is web.Handler and runs[0]["host"] == "127.0.0.1"
+    assert built == [("127.0.0.1", web.Handler)]
 
 
 HITS = [Track(f"Sumida {n}", ["Achada"], 100 + n, f"uri:achada{n}") for n in range(7)]
@@ -1527,7 +1550,7 @@ def test_outra_conta_no_mesmo_navegador_nao_ve_o_historico(client, fake, monkeyp
     done(client)
     post(client, "/logout")
     assert "playlist/abc" not in client.get("/historico").text
-    monkeypatch.setattr(spotify, "me", lambda token: "outra")
+    monkeypatch.setattr(spotify, "me", lambda token: ("outra", "Outra"))
     login(client)
     assert "playlist/abc" not in client.get("/historico").text
 
@@ -1666,3 +1689,26 @@ def test_enxurrada_de_um_endereco_nao_apaga_a_conferencia_de_quem_nao_entrou(cli
         value = visitor.get_cookie(web.COOKIE, domain="127.0.0.1").value
         visitor.post("/mix", data={"csrf": web.csrf_for(value), "text": "C - tres\nD - quatro"})
     assert "job" in web.SESSIONS.get(SID, {})
+
+
+@pytest.mark.parametrize("title", ['x,"=cmd', 'x, " =1', 'x;"@y', '"=1+1'])
+def test_formula_escondida_atras_de_aspas(title):
+    for cell in re.split("[,;]", web.cell(title)):
+        assert not cell.strip().strip('"').strip().startswith(("=", "@"))
+
+
+def test_dois_cookies_com_o_mesmo_nome_nao_valem(client, fake):
+    login(client)
+    cookie = f"{web.COOKIE}={'a' * 43}; {web.COOKIE}={SID}"
+    with web.app.test_request_context(headers={"Cookie": cookie}):
+        web.sid()
+        assert web.g.new_cookie  # nenhum dos dois foi aceito
+
+
+def test_conta_conectada_aparece_na_conferencia(client, fake):
+    login(client)
+    html = client.get("/review").text
+    assert "Vai para a conta <strong>Ana &lt;b&gt;</strong>" in html
+    web.SESSIONS.clear()  # depois de reiniciar, o nome vem do login salvo
+    client.set_cookie(web.COOKIE, client.get_cookie(web.COOKIE, domain="127.0.0.1").value, domain="127.0.0.1")
+    assert "Ana &lt;b&gt;" in client.get("/").text

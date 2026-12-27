@@ -1,6 +1,5 @@
 @echo off
 cd /d "%~dp0"
-rem abre o navegador depois de o programa subir
-start "" /min cmd /c "timeout /t 2 >nul & start http://127.0.0.1:8888"
-.venv\Scripts\python app.py
+rem o programa abre o navegador depois de a porta ser dele
+.venv\Scripts\python app.py --abrir
 if errorlevel 1 pause

@@ -9,8 +9,10 @@ import os
 import re
 import secrets
 import socket
+import sys
 import threading
 import time
+import webbrowser
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -22,7 +24,7 @@ from dotenv import load_dotenv
 from flask import Flask, Response, abort, g, redirect, render_template, request
 from werkzeug.local import LocalProxy
 from werkzeug.exceptions import HTTPException
-from werkzeug.serving import WSGIRequestHandler
+from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
 
 import spotify
 from buscas import SearchCache
@@ -60,6 +62,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # STATE é o da sessão do pedido; STATE["job"] junta id, origem, músicas, resultados e playlist.
 # shortcut: as sessões vivem na memória de um processo; com mais de um servidor, levar para um banco
 COOKIE = "mixponte"
+URL = "http://127.0.0.1:8888"
 MAX_SESSIONS = 1000  # saem primeiro as sem nada em andamento; quem tinha login salvo continua logado
 SESSIONS = defaultdict(dict)
 LOCKS = defaultdict(threading.Lock)  # preso enquanto uma playlist está sendo criada ou alterada
@@ -72,7 +75,8 @@ def new_sid():
 
 def sid():
     if "sid" not in g:
-        value = request.cookies.get(COOKIE, "")
+        values = request.cookies.getlist(COOKIE)  # dois: alguém plantou um por cima, não vale nenhum
+        value = values[0] if len(values) == 1 else ""
         g.new_cookie = not re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
         g.sid = new_sid() if g.new_cookie else value
         while len(SESSIONS) >= MAX_SESSIONS and g.sid not in SESSIONS:
@@ -139,6 +143,11 @@ def current_user():
     return STATE.get("user") or spotify.load_user(token_file())
 
 
+def account_name():
+    """O nome da conta conectada, para a pessoa ver em qual conta a playlist vai entrar."""
+    return STATE.get("name") or spotify.load_name(token_file())
+
+
 def client_id():
     return os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
 
@@ -150,7 +159,7 @@ def mss(seconds):
 
 @app.context_processor
 def context():
-    return {"csrf": csrf_for(sid())}
+    return {"csrf": csrf_for(sid()), "account": account_name()}
 
 
 @app.before_request
@@ -217,17 +226,18 @@ def logged():
 
 def keep_login(access, refresh_token):
     user = current_user()
-    if not user:
+    name = account_name()
+    if not (user and name):
         try:
-            user = spotify.me(access)
+            user, name = spotify.me(access)
         except spotify.SpotifyError:  # entrar não depende disso: sem a conta, só o histórico não aparece
             app.logger.warning("O Spotify não disse qual é a conta", exc_info=True)
-    STATE.update(token=access, expires=time.time() + TOKEN_SECONDS, user=user)
+    STATE.update(token=access, expires=time.time() + TOKEN_SECONDS, user=user, name=name)
     if user:
         adopt_history(user)
     STATE.pop("switch", None)
     try:
-        spotify.save_refresh(refresh_token, token_file(), user)
+        spotify.save_refresh(refresh_token, token_file(), user, name)
     except OSError:
         app.logger.warning("Não foi possível gravar o arquivo de login")
         STATE["notice"] = "Não foi possível salvar o login neste computador: será preciso entrar de novo depois."
@@ -690,7 +700,7 @@ def history():
 def cell(text):
     """Texto de uma célula; com apóstrofo quando o Excel leria uma fórmula."""
     text = " ".join(text.split())
-    return re.sub(r"(^|,\s*)(?=[=+\-@＝＋－＠])", r"\1'", text)  # também depois de vírgula, que separa colunas em algumas planilhas
+    return re.sub(r"""(^|[,;])([\s"']*)(?=[=+\-@＝＋－＠])""", r"\1\2'", text)  # também depois de vírgula, que separa colunas em algumas planilhas
 
 
 def write_csv(tracks):
@@ -956,15 +966,6 @@ def logout():
     return back("Você saiu do Spotify neste computador.")
 
 
-def already_running(port=8888):
-    """No Windows um segundo servidor sobe na mesma porta sem erro: é preciso perguntar antes."""
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=1):
-            return True
-    except OSError:
-        return False
-
-
 class Handler(WSGIRequestHandler):
     def version_string(self):
         return "MixPonte"  # sem dizer as versões do Python e do servidor
@@ -974,12 +975,27 @@ class Handler(WSGIRequestHandler):
         super().log_request(*args)
 
 
+class Server(ThreadedWSGIServer):
+    """Porta só desta instância: no Windows outro programa poderia escutar junto e receber o cookie."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main():
-    # shortcut: dois cliques no mesmo segundo ainda passam; usar trava do sistema se acontecer
-    if already_running():
-        print("O MixPonte já está aberto em http://127.0.0.1:8888")
-        return
-    app.run(host="127.0.0.1", port=8888, debug=False, request_handler=Handler)
+    try:
+        server = Server("127.0.0.1", 8888, app, handler=Handler)
+    except SystemExit:  # o Werkzeug sai assim quando a porta está ocupada
+        print(f"A porta 8888 já está em uso. Se o MixPonte já está aberto, abra {URL} no navegador; "
+              "se não, feche o programa que está usando a porta.")
+        sys.exit(1)
+    print(f"MixPonte em {URL} (Ctrl+C para fechar)")
+    if "--abrir" in sys.argv:
+        webbrowser.open(URL)
+    server.serve_forever()
 
 
 if __name__ == "__main__":
