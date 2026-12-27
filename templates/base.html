@@ -365,6 +365,44 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
   #create fieldset, .group { padding:.9rem; }
 }
 @media (prefers-reduced-motion:reduce) { *, ::before, ::after { animation:none !important; transition:none !important; } }
+
+/* celular: uma linha de cabeçalho, capas inteiras em fileira, título curto e conferência compacta */
+@media (max-width:36rem) {
+  header { flex-wrap:nowrap; margin-bottom:1.25rem; }
+  body:has(#still) header { padding-right:3.25rem; }
+  .brand { white-space:nowrap; font-size:1.2rem; gap:.4rem; }
+  .top { flex-wrap:nowrap; gap:.1rem; }
+  .top a, button.quiet { padding:.5rem; }
+  .top a[aria-current] span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+  body:has(.hero) .who { display:none; }  /* a conta aparece junto do botão de criar */
+  .who { font-size:.875rem; margin-bottom:1rem; }
+  .hero { padding-top:6.25rem; min-height:0; }
+  .hero h1 { font-size:2.4rem; line-height:1.08; }
+  .lead { font-size:1.0625rem; line-height:1.45; }
+  .float:nth-child(n) { display:block; top:5rem; right:auto; width:4.25rem; }
+  .float[hidden] { display:none; }
+  .float::before, .float figcaption { display:none; }
+  .float:nth-child(1) { left:calc(50% - 9.6rem); }
+  .float:nth-child(3) { left:calc(50% - 4.65rem); }
+  .float:nth-child(4) { left:calc(50% + .3rem); }
+  .float:nth-child(2) { left:calc(50% + 5.25rem); }
+  .tries { flex-wrap:nowrap; gap:.35rem; }
+  .tries button { gap:.3rem; padding:.5rem .55rem; font-size:.875rem; white-space:nowrap; }
+
+  .me { margin-bottom:1rem; padding:.55rem .95rem; font-size:.9375rem; }
+  .me p { -webkit-line-clamp:2; }
+  .head, .head.lonely { grid-template-columns:6.5rem minmax(0,1fr); grid-template-areas:"cover name" "actions actions"; grid-template-rows:auto; align-items:center; gap:.75rem 1rem; padding:.85rem; }
+  .head.lonely { grid-template-areas:"cover name"; }
+  .art-cell, .art-cell .art { width:6.5rem; max-width:100%; }
+  .art .vinyl { display:none; }
+  .name input[type=text] { font-size:1.35rem; }
+  .head:has(form.name) { grid-template-columns:minmax(0,1fr); grid-template-areas:"cover" "name" "actions"; justify-items:center; }  /* criada: nome inteiro */
+  .head form.name, .head form.name ~ .actions { justify-self:stretch; }
+  .head form.name ~ .actions .button { width:100%; text-align:center; }
+  #create fieldset, .bot fieldset { padding:0; background:none; border:0; margin:0 0 2.25rem; }  /* sem caixa dentro de caixa */
+  .option { grid-template-columns:4rem minmax(0,1fr) 1.25rem; gap:.65rem; }
+}
 </style>
 {% block head %}{% endblock %}
 </head>
