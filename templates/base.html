@@ -6,11 +6,14 @@
 <meta name="theme-color" content="#0d0d0f">
 <title>{% block title %}Músicas para playlist{% endblock %} · MixPonte</title>
 <style>
-:root { --paper:#0d0d0f; --card:#18181b; --raise:#2a2a2f; --ink:#f5f5f4; --soft:#d6d6d1; --field:#7d7d80; --accent:#d4f56a; --dark:#14170a; --warn:#f4c04e; --out:cubic-bezier(.2,.8,.2,1); --display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; color-scheme:dark; }
+/* Outfit (SIL OFL, licença em static/fonts/OFL.txt), servida daqui: nada sai para o Google */
+@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(/static/fonts/outfit-latin-ext.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(/static/fonts/outfit-latin.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+:root { --paper:#0d0d0f; --card:#18181b; --raise:#2a2a2f; --ink:#f5f5f4; --soft:#d6d6d1; --field:#7d7d80; --accent:#d4f56a; --dark:#14170a; --warn:#f4c04e; --out:cubic-bezier(.2,.8,.2,1); --display:"Outfit","Segoe UI",system-ui,sans-serif; color-scheme:dark; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 html { background:var(--paper); -webkit-tap-highlight-color:rgba(212,245,106,.2); }
-body { position:relative; display:flex; flex-direction:column; min-height:100vh; min-height:100svh; margin:0; padding:1rem max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); color:var(--ink); font:1.0625rem/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; }
+body { position:relative; display:flex; flex-direction:column; min-height:100vh; min-height:100svh; margin:0; padding:1rem max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); color:var(--ink); font:1.0625rem/1.55 "Outfit","Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; }
 header, main { position:relative; z-index:1; width:100%; max-width:54rem; margin:0 auto; }
 main { flex:1; padding-bottom:3rem; }
 h1,h2 { font-family:var(--display); font-weight:600; line-height:1.15; text-wrap:balance; }
@@ -271,7 +274,7 @@ html { scroll-behavior:smooth; }
 .jacket { position:relative; display:grid; grid-template-columns:1fr 1fr; overflow:hidden; border-radius:14px; box-shadow:1rem 1.5rem 3.5rem rgba(0,0,0,.55); }
 .jacket svg { display:block; width:100%; height:auto; }
 .title-of { text-align:center; font:600 1.5rem var(--display); }
-.title-of small { display:block; font:400 .875rem "Segoe UI",system-ui,sans-serif; color:var(--soft); }
+.title-of small { display:block; font:400 .875rem "Outfit","Segoe UI",system-ui,sans-serif; color:var(--soft); }
 
 @media (max-width:40rem) {
   .step, .step.flip { grid-template-columns:minmax(0,1fr); padding:2.5rem 0; }
@@ -310,6 +313,7 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
 
 @media (max-width:40rem) {
   .scene::before { inset:-3rem 0; }
+  #still { position:absolute; top:max(1rem, env(safe-area-inset-top)); bottom:auto; }  /* embaixo cobria o botão de enviar */
 }
 @media (prefers-reduced-motion:reduce) {
   *, ::before, ::after { animation:none !important; transition:none !important; }
@@ -321,7 +325,7 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
 h1, h2, .how, .title-of, legend, .name input[type=text], .shelf a, .say { font-family:var(--display); letter-spacing:-.025em; }
 h1, h2, .how, .name input[type=text], .say { font-weight:700; }
 .hero h1 { letter-spacing:-.025em; }
-.score > span, legend .meta { font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; letter-spacing:0; }
+.score > span, legend .meta { font-family:"Outfit","Segoe UI",system-ui,sans-serif; letter-spacing:0; }
 
 .aura { position:absolute; inset:0 0 auto; z-index:0; height:48rem; overflow:hidden; pointer-events:none; -webkit-mask:linear-gradient(#000 45%, transparent); mask:linear-gradient(#000 45%, transparent); }
 .aura div { position:absolute; inset:-6rem; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; filter:blur(90px) saturate(1.7); opacity:.42; animation:breathe 14s ease-in-out infinite alternate; }

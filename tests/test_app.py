@@ -1031,7 +1031,10 @@ def test_link_sem_https_e_com_espacos(client, fake):
 
 
 def test_paginas_nao_pedem_nada_de_fora(client):
-    assert not re.search(r"@import|url\(|<link|<script src", client.get("/").text)
+    html = client.get("/").text
+    assert not re.search(r"@import|url\((?!/static/)|<link|<script src", html)  # só arquivos do próprio app
+    for font in re.findall(r"url\((/static/[^)]+)\)", html):
+        assert client.get(font).data[:4] == b"wOF2"
 
 
 def numbers(count):
