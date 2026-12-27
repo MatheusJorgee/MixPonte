@@ -105,6 +105,7 @@ def searches(monkeypatch, tmp_path):
 def fake(monkeypatch, tmp_path):
     fake = Fake()
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "cliente")
+    web.POSTS.clear()
     monkeypatch.setattr(web, "read_mix", fake.read_mix)
     monkeypatch.setattr(web, "find_song", fake.find_song, raising=False)
     for name in ["search", "create_playlist", "add_items", "rename_playlist", "set_cover", "refresh"]:
@@ -1585,3 +1586,23 @@ def test_visitas_anonimas_em_massa_nao_apagam_quem_esta_usando(client, fake, mon
     for _ in range(10):
         new_client().get("/")
     assert len(web.SESSIONS) == 3 and "job" in web.SESSIONS[SID]
+
+
+def test_muitos_envios_seguidos_sao_freados_e_depois_liberados(client, fake, monkeypatch):
+    monkeypatch.setattr(web, "MAX_POSTS", 3)
+    clock = [1000.0]
+    monkeypatch.setattr(web.time, "monotonic", lambda: clock[0])
+    codes = [client.post("/mix", data={"csrf": "errado"}).status_code for _ in range(5)]
+    assert codes == [400, 400, 400, 429, 429]  # tentativas com código errado também contam
+    assert client.get("/").status_code == 200
+    clock[0] += 61
+    assert post(client, "/mix", text=LINK).status_code != 429
+
+
+def test_capa_enorme_nao_fica_guardada_na_memoria(client, fake):
+    login(client)
+    send(client, text=LINK)
+    client.get("/review", follow_redirects=True)
+    huge = (io.BytesIO(b"\xff\xd8\xff" + b"0" * 2_000_000), "foto.jpg")
+    post(client, "/create", cover=huge, mix=web.SESSIONS[SID]["job"]["id"])
+    assert len(web.SESSIONS[SID]["job"]["cover"]) == spotify.MAX_COVER + 1

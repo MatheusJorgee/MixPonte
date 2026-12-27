@@ -11,7 +11,7 @@ import secrets
 import socket
 import threading
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -46,7 +46,8 @@ UNEXPECTED = f"Algo não saiu como esperado. {CHECK}"
 CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a página."
 ERRORS = {400: "Pedido inválido ou formulário expirado. Abra http://127.0.0.1:8888 e tente de novo.",
           404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
-          413: "Arquivo grande demais. Escolha uma imagem menor."}
+          413: "Arquivo grande demais. Escolha uma imagem menor.",
+          429: "Muitos pedidos seguidos. Espere um minuto e tente de novo."}
 EXPIRED = "Essa revisão não vale mais. Cole o link ou a lista de novo."
 PICK_ONE = "Marque pelo menos uma música."
 MAX_HITS = 5  # resultados mostrados em uma busca à mão
@@ -144,6 +145,31 @@ def mss(seconds):
 @app.context_processor
 def context():
     return {"csrf": csrf_for(sid())}
+
+
+# Freio contra robôs: cada envio pode ler o YouTube ou buscar no Spotify.
+# shortcut: conta por IP e na memória de um processo; atrás de um proxy, usar o limite dele
+MAX_POSTS = 60  # por minuto; o uso normal não passa de alguns
+POSTS = defaultdict(deque)
+POSTS_LOCK = threading.Lock()
+
+
+@app.before_request
+def throttle():
+    if request.method != "POST":
+        return
+    now = time.monotonic()
+    with POSTS_LOCK:
+        if len(POSTS) > MAX_SESSIONS:  # muitos endereços: descartar os já vencidos
+            for address in [a for a, times in POSTS.items() if now - times[-1] > 60]:
+                del POSTS[address]
+        times = POSTS[request.remote_addr]
+        while times and now - times[0] > 60:
+            times.popleft()
+        if len(times) >= MAX_POSTS:
+            app.logger.warning("Muitos pedidos de %s", request.remote_addr)
+            abort(429)
+        times.append(now)
 
 
 @app.before_request
@@ -638,7 +664,8 @@ def keep_preview(job):
     """Guarda o que foi preenchido na prévia; devolve (nome, capa)."""
     name = request.form.get("name", "").strip()[:100]
     upload = request.files.get("cover")
-    jpeg = (upload.read() if upload else b"") or job.get("cover")
+    # um byte além do limite basta para o Spotify recusar; o resto não fica na memória
+    jpeg = (upload.read(spotify.MAX_COVER + 1) if upload else b"") or job.get("cover")
     if "done" not in job:
         job.update(form=request.form, name=name, cover=jpeg)
     return name, jpeg
