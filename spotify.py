@@ -133,8 +133,10 @@ def me(token):
 
 
 def save_refresh(token, path=".token.json", user=None):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # em servidor, só o dono lê
     saved = {"refresh_token": token, "scope": SCOPE, **({"user": user} if user else {})}
+    Path(path).touch(mode=0o600)
+    Path(path).chmod(0o600)
     Path(path).write_text(json.dumps(saved), encoding="utf-8")
 
 

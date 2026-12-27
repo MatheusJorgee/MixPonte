@@ -11,7 +11,7 @@ import secrets
 import socket
 import threading
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -76,10 +76,13 @@ def sid():
         g.new_cookie = not re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
         g.sid = new_sid() if g.new_cookie else value
         while len(SESSIONS) >= MAX_SESSIONS and g.sid not in SESSIONS:
-            # visitas anônimas em massa não podem apagar a conferência de quem está usando
-            oldest = next((key for key, state in SESSIONS.items() if "job" not in state), next(iter(SESSIONS)))
-            SESSIONS.pop(oldest, None)
-            LOCKS.pop(oldest, None)
+            # visitas em massa não podem apagar o que é de quem entrou: saem primeiro as anônimas
+            # entre iguais, sai primeiro quem vem do endereço que mais abriu sessões
+            entries = list(SESSIONS.items())
+            opened = Counter(state.get("ip") for _, state in entries)
+            oldest = min(entries, key=lambda e: ("user" in e[1], "job" in e[1], -opened[e[1].get("ip")]))[0]
+            for table in (SESSIONS, LOCKS, TOKEN_LOCKS):
+                table.pop(oldest, None)
     return g.sid
 
 
@@ -87,13 +90,16 @@ def renew_session():
     """Id novo depois do login: um cookie plantado antes não leva à conta."""
     old, fresh = sid(), new_sid()
     SESSIONS[fresh] = SESSIONS.pop(old, {})
+    if old in LOCKS:
+        LOCKS[fresh] = LOCKS[old]
     g.sid, g.new_cookie = fresh, True
     token_file(old).unlink(missing_ok=True)
 
 
-STATE = LocalProxy(lambda: SESSIONS[sid()])
+STATE = LocalProxy(lambda: SESSIONS.setdefault(sid(), {"ip": request.remote_addr}))
 CREATE_LOCK = LocalProxy(lambda: LOCKS[sid()])
-TOKEN_LOCK = threading.Lock()  # duas renovações juntas poderiam invalidar o login salvo
+TOKEN_LOCKS = defaultdict(threading.Lock)
+TOKEN_LOCK = LocalProxy(lambda: TOKEN_LOCKS[sid()])  # duas renovações juntas poderiam invalidar o login salvo
 
 
 # Só roda script marcado com o número do pedido; imagens só das capas do Spotify e do YouTube.
@@ -147,6 +153,12 @@ def context():
     return {"csrf": csrf_for(sid())}
 
 
+@app.before_request
+def check_csrf():
+    if request.method == "POST" and not secrets.compare_digest(request.form.get("csrf", "").encode(), csrf_for(sid()).encode()):
+        abort(400)
+
+
 # Freio contra robôs: cada envio pode ler o YouTube ou buscar no Spotify.
 # shortcut: conta por IP e na memória de um processo; atrás de um proxy, usar o limite dele
 MAX_POSTS = 60  # por minuto; o uso normal não passa de alguns
@@ -170,12 +182,6 @@ def throttle():
             app.logger.warning("Muitos pedidos de %s", request.remote_addr)
             abort(429)
         times.append(now)
-
-
-@app.before_request
-def check_csrf():
-    if request.method == "POST" and not secrets.compare_digest(request.form.get("csrf", "").encode(), csrf_for(sid()).encode()):
-        abort(400)
 
 
 @app.after_request
@@ -354,13 +360,17 @@ def mix():
 
 @app.get("/callback")
 def callback():
-    expected = STATE.pop("oauth_state", None)
+    expected = STATE.get("oauth_state")
+    wrong = "Não foi possível confirmar o login. Cole o link ou a lista e tente de novo."
+    if not (expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
+        return back(wrong)
+    STATE.pop("oauth_state", None)
     verifier = STATE.pop("verifier", None)
     if request.args.get("error"):
         return back("O acesso ao Spotify não foi autorizado.")
     code = request.args.get("code")
-    if not (code and expected and secrets.compare_digest(request.args.get("state", "").encode(), expected.encode())):
-        return back("Não foi possível confirmar o login. Cole o link ou a lista e tente de novo.")
+    if not code:
+        return back(wrong)
     tokens = spotify.get_token(client_id(), REDIRECT_URI, code, verifier)
     STATE.pop("user", None)  # pode ter entrado outra conta
     renew_session()
@@ -594,12 +604,13 @@ def review():
         return render_template("wait.html", total=len(job["tracks"]), logged=logged(), **labels(job))
     if fresh:
         # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        results = find_all(token, job)
-        if STATE.get("job") is not job:  # outro mix foi colado durante a busca
-            return redirect("/review")
-        # a primeira busca vale: os índices da tela apontam para ela
-        if job.setdefault("results", results) is results:
-            log_results(results)
+        with job.setdefault("searching", threading.Lock()):  # recarregar várias vezes não multiplica as buscas
+            if "results" not in job:
+                results = find_all(token, job)
+                if STATE.get("job") is not job:  # outro mix foi colado durante a busca
+                    return redirect("/review")
+                job["results"] = results
+                log_results(results)
     # GET nunca cria: daqui sai só a prévia; quem cria é o POST /create
     groups = grouped(job["results"])
     form = job.get("form")  # depois de uma falha, as escolhas voltam como estavam
@@ -679,7 +690,7 @@ def history():
 def cell(text):
     """Texto de uma célula; com apóstrofo quando o Excel leria uma fórmula."""
     text = " ".join(text.split())
-    return "'" + text if text.startswith(tuple("=+-@＝＋－＠")) else text
+    return re.sub(r"(^|,\s*)(?=[=+\-@＝＋－＠])", r"\1'", text)  # também depois de vírgula, que separa colunas em algumas planilhas
 
 
 def write_csv(tracks):

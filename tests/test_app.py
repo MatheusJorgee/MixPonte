@@ -265,7 +265,8 @@ def test_sem_estado(client, method, url, notice):
 
 def test_callback_recusado(client):
     post(client, "/mix", text=LINK)
-    response = client.get("/callback?error=access_denied", follow_redirects=True)
+    state = web.SESSIONS[SID]["oauth_state"]
+    response = client.get(f"/callback?error=access_denied&state={state}", follow_redirects=True)
     assert "não foi autorizado" in response.text
     assert "token" not in web.SESSIONS[SID]
 
@@ -414,14 +415,6 @@ def test_nada_e_oferecido_enquanto_cria(client, fake, monkeypatch):
 
 def test_duas_buscas_ao_mesmo_tempo_criam_uma_playlist(client, fake, monkeypatch):
     login(client)
-    barrier = threading.Barrier(2, timeout=5)
-
-    def search(token, query):
-        if query.startswith("Timidez"):
-            barrier.wait()
-        return fake.search(token, query)
-
-    monkeypatch.setattr(spotify, "search", search)
     slow = Slow(fake, monkeypatch)
     slow.go.set()
     previews = slow.release(slow.submit(None, "/review"), slow.submit(None, "/review"))
@@ -1593,7 +1586,8 @@ def test_muitos_envios_seguidos_sao_freados_e_depois_liberados(client, fake, mon
     clock = [1000.0]
     monkeypatch.setattr(web.time, "monotonic", lambda: clock[0])
     codes = [client.post("/mix", data={"csrf": "errado"}).status_code for _ in range(5)]
-    assert codes == [400, 400, 400, 429, 429]  # tentativas com código errado também contam
+    assert codes == [400] * 5  # envio forjado (de outro site) é recusado sem gastar o limite de ninguém
+    assert [post(client, "/logout").status_code for _ in range(5)] == [302, 302, 302, 429, 429]
     assert client.get("/").status_code == 200
     clock[0] += 61
     assert post(client, "/mix", text=LINK).status_code != 429
@@ -1606,3 +1600,69 @@ def test_capa_enorme_nao_fica_guardada_na_memoria(client, fake):
     huge = (io.BytesIO(b"\xff\xd8\xff" + b"0" * 2_000_000), "foto.jpg")
     post(client, "/create", cover=huge, mix=web.SESSIONS[SID]["job"]["id"])
     assert len(web.SESSIONS[SID]["job"]["cover"]) == spotify.MAX_COVER + 1
+
+
+def test_recarregar_a_conferencia_varias_vezes_busca_uma_vez_so(client, fake, monkeypatch):
+    login(client)
+    searches, real = [], web.find_all
+
+    def slow(token, job):
+        searches.append(1)
+        time.sleep(.3)
+        return real(token, job)
+
+    monkeypatch.setattr(web, "find_all", slow)
+
+    def reload():
+        other = new_client()
+        other.set_cookie(web.COOKIE, SID, domain="127.0.0.1")
+        other.get("/review?buscar=1")
+
+    threads = [threading.Thread(target=reload) for _ in range(5)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert searches == [1]
+
+
+def test_volta_falsa_do_login_nao_cancela_o_login_em_andamento(client, fake):
+    post(client, "/mix", text=LINK)
+    state = web.SESSIONS[SID]["oauth_state"]
+    client.get("/callback?error=x")
+    client.get("/callback?code=c&state=errado")
+    assert web.SESSIONS[SID]["oauth_state"] == state
+
+
+def test_formula_depois_de_virgula_tambem_e_neutralizada():
+    assert web.cell("x,=1+1, @y") == "x,'=1+1, '@y"
+    assert web.cell("=1+1") == "'=1+1"
+    assert web.cell("Ontem, hoje e amanhã") == "Ontem, hoje e amanhã"
+
+
+def test_cheio_saem_primeiro_as_sessoes_anonimas(client, fake, monkeypatch):
+    done(client)
+    web.SESSIONS[SID].pop("job")  # entrou e não tem nada em andamento
+    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    ids = iter(f"{n:043}" for n in range(10))
+    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    for _ in range(10):
+        visitor = new_client()
+        web.SESSIONS.setdefault(f"anonimo{_}", {"job": {}})  # anônimo que colou uma lista
+        visitor.get("/")
+    assert SID in web.SESSIONS
+
+
+def test_enxurrada_de_um_endereco_nao_apaga_a_conferencia_de_quem_nao_entrou(client, monkeypatch):
+    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    ids = iter(f"{n:043}" for n in range(10))
+    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    client.set_cookie(web.COOKIE, SID, domain="127.0.0.1")
+    assert post(client, "/mix", text="A - um\nB - dois").status_code == 302
+    for _ in range(6):
+        visitor = new_client()
+        visitor.environ_base["REMOTE_ADDR"] = "10.0.0.9"
+        visitor.get("/")
+        value = visitor.get_cookie(web.COOKIE, domain="127.0.0.1").value
+        visitor.post("/mix", data={"csrf": web.csrf_for(value), "text": "C - tres\nD - quatro"})
+    assert "job" in web.SESSIONS.get(SID, {})
