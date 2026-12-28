@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "chat.html" import me, mark %}
 {% from "shelf.html" import cards %}
-{% from "icons.html" import icon %}
 {% block layout %}hero{% endblock %}
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
@@ -17,10 +16,9 @@
   <span class="meta">Enter envia</span>
   <button><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 19V4M4 10.5 11 3.5l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Buscar</span></button>
 </form>
-<div class="tries" id="tries" role="group" aria-label="Exemplos para preencher o campo" hidden>
-  <button type="button" value="Evidências - Chitãozinho &amp; Xororó">{{ icon("note") }}Uma música</button>
-  <button type="button" value="Falamansa - Xote da Alegria&#10;Alceu Valença - Anunciação&#10;Tim Maia - Gostava Tanto de Você">{{ icon("list") }}Uma lista</button>
-  <button type="button" value="https://youtube.com/playlist?list=RDctETsCsIRgk">{{ icon("play") }}Um mix</button>
+<div id="clip" hidden>
+  <p><button type="button">Colar o que copiei</button></p>
+  <p class="meta" role="status">Um toque: cola o link e já procura.</p>
 </div>
 <noscript><p>A busca pode levar um minuto. Aguarde a página carregar.</p></noscript>
 </div>
@@ -57,22 +55,32 @@
     event.preventDefault();
     if (!event.repeat) paste.requestSubmit();
   });
-  text.addEventListener("paste", () => setTimeout(() => {
+  // um link do YouTube sozinho é enviado na hora; o resto espera a pessoa conferir
+  function sendIfLink() {
     if (/^\s*\S*(list=(RD|PL|OLAK5uy_)|youtu\.be\/|\/shorts\/|\/watch\?v=)\S*\s*$/.test(text.value)) paste.requestSubmit();
-  }));
+  }
+  text.addEventListener("paste", () => setTimeout(sendIfLink));
+  if (navigator.clipboard?.readText) {
+    const clip = document.getElementById("clip"), tip = clip.querySelector("[role=status]");
+    clip.hidden = false;
+    clip.querySelector("button").addEventListener("click", async () => {
+      let copied = "";
+      try { copied = (await navigator.clipboard.readText()).trim(); } catch {} // sem permissão
+      if (!copied) {
+        tip.textContent = "Não consegui ler o que você copiou. Toque no campo e cole.";
+        return text.focus();
+      }
+      text.value = copied;
+      grow();
+      text.focus();
+      tip.textContent = "Colado. Confira e envie.";
+      sendIfLink();
+    });
+  }
   paste.addEventListener("submit", event => {
     if (sent) return event.preventDefault();
     sent = true;
     talk(true);
-  });
-  const tries = document.getElementById("tries");
-  tries.hidden = false;
-  tries.addEventListener("click", event => {
-    const chip = event.target.closest("button");
-    if (!chip) return;
-    text.value = chip.value;
-    grow();
-    text.focus();
   });
   addEventListener("pageshow", () => {
     sent = false;

@@ -71,9 +71,6 @@ body:has(.hero) .sky { height:100vh; height:100svh; }
 .prompt button:hover { transform:scale(1.08); } .prompt button:active, .button:active { transform:scale(.96); }
 .prompt:has(textarea:focus-visible) { outline:3px solid var(--ink); outline-offset:2px; }
 .prompt:has(textarea:focus-visible) textarea { outline:none; }
-.tries { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
-.tries button { display:inline-flex; align-items:center; gap:.5rem; background:rgba(26,26,30,.72); color:var(--ink); font-weight:400; border:1px solid rgba(245,245,244,.28); padding:.55rem 1.05rem; min-height:2.75rem; transition:transform .2s var(--out); }
-.tries button:hover { background:var(--raise); filter:none; transform:translateY(-2px); }
 
 /* capas flutuando: o quadro flutua, a capa de dentro responde ao mouse */
 .covers { position:absolute; inset:0 0 auto; height:100vh; height:100svh; overflow:hidden; pointer-events:none; }
@@ -252,8 +249,6 @@ html { scroll-behavior:smooth; }
 .typed > span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; font-size:clamp(1rem, 2.2vw, 1.4rem); animation:type 4s steps(32) infinite; }
 .typed i { display:grid; place-items:center; flex:none; width:3.5rem; height:3.5rem; border-radius:50%; background:var(--accent); color:var(--dark); }
 @keyframes type { 0% { clip-path:inset(0 100% 0 0); } 55%, 100% { clip-path:inset(0); } }
-.also { display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem; }
-.also span { padding:.5rem 1.1rem; border-radius:99px; border:1px solid rgba(255,255,255,.18); color:var(--soft); }
 
 .sum { font-size:1.15rem; color:var(--soft); }
 .sum strong { font:600 5rem/1 var(--display); letter-spacing:-.05em; color:var(--ink); }
@@ -387,8 +382,6 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
   .float:nth-child(3) { left:calc(50% - 4.65rem); }
   .float:nth-child(4) { left:calc(50% + .3rem); }
   .float:nth-child(2) { left:calc(50% + 5.25rem); }
-  .tries { flex-wrap:nowrap; gap:.35rem; }
-  .tries button { gap:.3rem; padding:.5rem .55rem; font-size:.875rem; white-space:nowrap; }
 
   .me { margin-bottom:1rem; padding:.55rem .95rem; font-size:.9375rem; }
   .me p { -webkit-line-clamp:2; }
