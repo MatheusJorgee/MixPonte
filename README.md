@@ -105,12 +105,6 @@ If you used an earlier version, Spotify will ask for permission again, because i
 - Matching is sometimes wrong, mostly between versions. Check before creating.
 - The interface has two languages, Portuguese and English, picked from the browser language. There is no switch in the page.
 
-## Tests
-
-```powershell
-.venv\Scripts\python -m pytest -v
-```
-
 ## Deploy
 
 None of this is needed on your own computer. On a server, set these environment variables:

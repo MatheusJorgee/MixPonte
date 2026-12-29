@@ -107,12 +107,6 @@ Se você usava uma versão anterior, o Spotify vai pedir permissão de novo, por
 - A comparação erra às vezes, principalmente entre versões. Confira antes de criar.
 - O site tem português e inglês, escolhido pelo idioma do navegador. Não há botão para trocar na página.
 
-## Testes
-
-```powershell
-.venv\Scripts\python -m pytest -v
-```
-
 ## Publicar
 
 No seu computador nada disto é preciso. Para colocar num servidor, defina as variáveis de ambiente:
