@@ -88,7 +88,7 @@ If you used an earlier version, Spotify will ask for permission again, because i
 ## Security
 
 - The app asks for two permissions only: create and edit private playlists, and upload a cover.
-- Your login is stored in `.contas/logins`. Anyone with those files can change your private playlists, so do not share them. "Sair ou trocar de conta" (sign out) deletes the one for your browser.
+- Your login is stored in `.contas/logins`. Anyone with those files can change your private playlists, so do not share them. "Sign out or switch account" deletes the one for your browser.
 - Use it only on a computer you trust: the browser sends the login cookie to any program answering on another port of 127.0.0.1.
 - Check the account name before creating a playlist.
 
