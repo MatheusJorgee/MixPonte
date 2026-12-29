@@ -11,7 +11,7 @@
 {% if target %}
 <h1 class="score"><strong>{{ news }} <small>{{ "nova" if news == 1 else "novas" }}</small></strong><span>para colocar em «{{ target.nome }}», que você criou com este link. Nada foi mudado ainda.</span></h1>
 {% else %}
-<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>{{ "música certa" if sure == 1 else "músicas certas" }}, {{ verdict(sure, total) }}. Nada foi criado ainda.</span></h1>
+<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>{{ "música certa" if sure == 1 else "músicas certas" }}, {{ verdict(sure, total) }}. <span class="yet">Nada foi criado ainda.</span></span></h1>
 {% endif %}
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
@@ -23,7 +23,7 @@
     <div class="art-cell">{{ art(cover, tiles) }}</div>
     <div class="name">
       <label class="sr" for="name">Nome da playlist</label>
-      <input type="text" id="name" name="name" value="{{ name }}" placeholder="{{ default_name }}" maxlength="100">
+      <textarea id="name" name="name" rows="1" placeholder="{{ default_name }}" maxlength="100">{{ name }}</textarea>
     </div>
   </div>
 

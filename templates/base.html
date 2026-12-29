@@ -30,6 +30,7 @@ header form { margin:0; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 a { color:var(--accent); } a:hover { text-decoration-thickness:2px; }
 strong { font-weight:600; }
+p, li { text-wrap:pretty; }  /* sem palavra sozinha na última linha */
 .meta { display:block; font-weight:400; color:var(--soft); font-size:.9375rem; font-variant-numeric:tabular-nums; }
 button, .button { display:inline-block; font:inherit; font-weight:600; background:var(--accent); color:var(--dark); border:0; border-radius:99px; padding:.65rem 1.25rem; text-decoration:none; cursor:pointer; touch-action:manipulation; }
 button:hover, .button:hover { filter:brightness(1.12); }
@@ -62,6 +63,12 @@ body:has(.hero) .sky { height:100vh; height:100svh; }
 .hero { display:flex; flex-direction:column; align-items:center; justify-content:center; padding-bottom:1rem; text-align:center; }
 .hero > *, #home > * { width:100%; max-width:42rem; margin:0 auto 1.25rem; }
 .hero > #home { max-width:none; margin:0; }
+/* quem anda junto fica junto: título e frase, campo e botão de colar */
+#home > h1 { margin-bottom:1rem; }
+#home > .lead { margin-bottom:2rem; }
+#home > .prompt { margin-bottom:.75rem; }
+#clip p { margin:0; }
+#clip .meta { margin-top:.6rem; }
 .hero h1 { max-width:54rem; font-size:clamp(2.7rem, 6.4vw, 5rem); line-height:1.04; letter-spacing:-.045em; }
 .lead { font-size:1.3rem; text-wrap:balance; }
 .prompt { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.25rem .75rem; padding:.6rem; background:rgba(26,26,30,.82); border:1px solid var(--field); border-radius:1.6rem; box-shadow:0 0 5rem rgba(212,245,106,.2); text-align:left; }
@@ -133,14 +140,15 @@ button.over:hover { background:rgba(0,0,0,.35); filter:none; }
 .head.lonely .name { align-self:center; }
 .lonely { align-items:center; grid-template-rows:auto; grid-template-areas:"cover name"; }
 .name { grid-area:name; align-self:end; display:flex; gap:.5rem; align-items:center; margin:0; }
-.name input[type=text] { flex:1; font:500 clamp(1.6rem, 4.5vw, 2.6rem)/1.35 var(--display); letter-spacing:-.035em; text-overflow:ellipsis; background:none; border-color:transparent; border-radius:0; padding:.15rem 0; }
-.name input[type=text]:hover, .name input[type=text]:focus, #create .name input[type=text] { border-bottom-color:var(--field); }
+.name textarea { flex:1; font:500 clamp(1.6rem, 4.5vw, 2.6rem)/1.35 var(--display); letter-spacing:-.035em; field-sizing:content; resize:none; overflow:hidden; background:none; border-color:transparent; border-radius:0; padding:.15rem 0; }
+.name textarea:hover, .name textarea:focus, #create .name textarea { border-bottom-color:var(--field); }
 .actions { grid-area:actions; display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; }
 
 .score { display:flex; flex-direction:column; gap:.25rem; margin:0 0 1.25rem; }
 .score strong { font:600 clamp(3.5rem, 11vw, 6rem)/1 var(--display); letter-spacing:-.05em; font-variant-numeric:tabular-nums; }
 .score strong small { font-weight:400; font-size:.45em; color:var(--soft); letter-spacing:-.02em; }
 .score > span { font-size:1.15rem; font-weight:400; letter-spacing:0; }
+.score .yet { display:block; }  /* a segunda frase começa na própria linha */
 .mosaic { position:absolute; inset:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; overflow:hidden; border-radius:16px; }
 .mosaic img { width:100%; height:100%; min-height:0; object-fit:cover; animation:pop .5s calc(var(--i) * 140ms) var(--out) backwards; }
 .group > summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .75rem; min-height:2.75rem; margin:2.5rem 0 .75rem; cursor:pointer; }
@@ -212,7 +220,6 @@ html { scroll-behavior:smooth; }
 .top form { display:flex; }
 .top { flex-wrap:wrap; }
 /* estante */
-.more .shelf { margin:0; }
 .shelf { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5rem, 1fr)); gap:1rem; list-style:none; margin:1.25rem 0 2rem; padding:0; }
 .shelf li { position:relative; display:flex; flex-direction:column; min-width:0; padding:.6rem .6rem .8rem; background:var(--card); border-radius:16px; transition:transform .25s var(--out), background .25s; }
 .shelf li:hover { background:var(--raise); transform:translateY(-4px); }
@@ -226,8 +233,6 @@ html { scroll-behavior:smooth; }
 .hero { flex:none; min-height:calc(100svh - 12rem); }
 .more { position:relative; z-index:1; width:100%; max-width:54rem; margin:0 auto; }
 .more section { margin-bottom:4rem; animation:rise linear both; animation-timeline:view(); animation-range:entry 0% entry 45%; }
-.more h2 { margin:0 0 1rem; }
-.title { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.5rem; }
 .how { font-size:clamp(2rem, 4.2vw, 3.1rem); line-height:1.08; letter-spacing:-.04em; }
 .more h2.how { margin:0 0 1.5rem; }
 .how span { color:var(--soft); font-weight:600; }
@@ -317,8 +322,8 @@ footer { padding:2rem 0 4rem; border-top:1px solid var(--raise); color:var(--sof
 }
 
 /* direção A + B: o disco que sai da capa, a capa pintando o fundo, painéis de vidro */
-h1, h2, .how, .title-of, legend, .name input[type=text], .shelf a, .say { font-family:var(--display); letter-spacing:-.025em; }
-h1, h2, .how, .name input[type=text], .say { font-weight:700; }
+h1, h2, .how, .title-of, legend, .name textarea, .shelf a, .say { font-family:var(--display); letter-spacing:-.025em; }
+h1, h2, .how, .name textarea, .say { font-weight:700; }
 .hero h1 { letter-spacing:-.025em; }
 .score > span, legend .meta { font-family:"Outfit","Segoe UI",system-ui,sans-serif; letter-spacing:0; }
 
@@ -337,7 +342,7 @@ body:has(.aura) .sky { display:none; }
 @keyframes slip { from { left:4%; } }
 @keyframes spin { to { rotate:360deg; } }
 
-.name input[type=text] { font-size:clamp(1.35rem, 3vw, 2rem); }
+.name textarea { font-size:clamp(1.35rem, 3vw, 2rem); }
 .head { grid-template-columns:19rem minmax(0,1fr); background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px); }
 .art-cell .art { width:13rem; max-width:100%; }
 #create fieldset, .group { padding:1.25rem; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); border-radius:24px; }
@@ -373,7 +378,7 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
   body:has(.hero) .who { display:none; }  /* a conta aparece junto do botão de criar */
   .who { font-size:.875rem; margin-bottom:1rem; }
   .hero { padding-top:6.25rem; min-height:0; }
-  .hero h1 { font-size:2.4rem; line-height:1.08; }
+  .hero h1 { font-size:clamp(1.9rem, 10vw, 2.4rem); line-height:1.08; }
   .lead { font-size:1.0625rem; line-height:1.45; }
   .float:nth-child(n) { display:block; top:5rem; right:auto; width:4.25rem; }
   .float[hidden] { display:none; }
@@ -385,16 +390,39 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
 
   .me { margin-bottom:1rem; padding:.55rem .95rem; font-size:.9375rem; }
   .me p { -webkit-line-clamp:2; }
+  /* letras do celular: uma frase por linha no título dos passos, número ao lado do nome, corpo num tamanho só */
+  .how { font-size:clamp(1.3rem, 6.4vw, 1.7rem); line-height:1.2; }
+  .how span { display:block; text-wrap:balance; }
+  .step, .step.flip { min-height:0; padding:2rem 0; gap:1.5rem; }
+  .tell { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; column-gap:.65rem; }
+  .tell b { font-size:1.75rem; }
+  .tell h3 { margin:0; font-size:1.35rem; }
+  .tell p { grid-column:1 / -1; margin-top:.5rem; font-size:1.0625rem; }
+  .sum { font-size:1rem; }
+  .sum strong { font-size:3.25rem; }
+  .which { font-size:1.15rem; }
+  .score > span { text-wrap:balance; }
+  .shelf .meta { font-size:.8125rem; }
+  .shelf a { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.3; }
   .head, .head.lonely { grid-template-columns:6.5rem minmax(0,1fr); grid-template-areas:"cover name" "actions actions"; grid-template-rows:auto; align-items:center; gap:.75rem 1rem; padding:.85rem; }
   .head.lonely { grid-template-areas:"cover name"; }
   .art-cell, .art-cell .art { width:6.5rem; max-width:100%; }
   .art .vinyl { display:none; }
-  .name input[type=text] { font-size:1.35rem; }
+  .name textarea { font-size:1.35rem; }
   .head:has(form.name) { grid-template-columns:minmax(0,1fr); grid-template-areas:"cover" "name" "actions"; justify-items:center; }  /* criada: nome inteiro */
   .head form.name, .head form.name ~ .actions { justify-self:stretch; }
+  .head form.name { flex-direction:column; }
+  .head form.name textarea { flex:none; font-size:1.15rem; text-align:center; }
   .head form.name ~ .actions .button { width:100%; text-align:center; }
   #create fieldset, .bot fieldset { padding:0; background:none; border:0; margin:0 0 2.25rem; }  /* sem caixa dentro de caixa */
   .option { grid-template-columns:4rem minmax(0,1fr) 1.25rem; gap:.65rem; }
+}
+@media (max-width:23rem) {  /* telas de 320: marca menor para o botão de pausar não cobrir o "Sair" */
+  header { gap:.25rem; }
+  body:has(#still) header { padding-right:3rem; }
+  .brand { font-size:1.05rem; gap:.3rem; }
+  .brand .mark { width:1.5rem; }
+  .top { gap:0; }
 }
 </style>
 {% block head %}{% endblock %}
@@ -418,6 +446,23 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
 </main>
 {% block after %}{% endblock %}
 <script nonce="{{ nonce() }}">
+// nome da playlist: cresce onde o CSS field-sizing não existe, e Enter não pula linha
+(() => {
+  const title = document.querySelector(".name textarea");
+  if (!title) return;
+  function grow() {
+    if (CSS.supports("field-sizing", "content")) return;
+    title.style.height = "auto";
+    title.style.height = `${title.scrollHeight + 4}px`;
+  }
+  title.addEventListener("input", grow);
+  title.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    if (title.form.matches(".name")) title.form.requestSubmit();
+  });
+  grow();
+})();
 // a capa (ou as capas) da playlist pinta o fundo e vira o selo do disco; sem capa, fica o céu de sempre
 (() => {
   const art = document.querySelector(".art"), cover = art?.querySelector(".cover");

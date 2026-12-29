@@ -13,7 +13,7 @@
 {% if done.new is defined %}
 <h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist atualizada{% endif %}</span><strong>{{ done.new }} <small>{{ "nova" if done.new == 1 else "novas" }}</small></strong></h1>
 {% else %}
-<h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist privada criada{% endif %} · {{ verdict(got, total) }}</span><strong>{{ got }} <small>de {{ total }}</small></strong></h1>
+<h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist privada criada{% endif %} <span class="yet">{{ verdict(got, total) | capitalize }}</span></span><strong>{{ got }} <small>de {{ total }}</small></strong></h1>
 {% endif %}
 <div class="head">
   <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
@@ -27,7 +27,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="mix" value="{{ mix }}">
     <label class="sr" for="name">Nome da playlist</label>
-    <input type="text" id="name" name="name" value="{{ done.name }}" maxlength="100" required autocomplete="off">
+    <textarea id="name" name="name" rows="1" maxlength="100" required autocomplete="off">{{ done.name }}</textarea>
     <button class="ghost">Salvar<span class="sr"> nome</span></button>
   </form>
   <div class="actions">

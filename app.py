@@ -259,9 +259,10 @@ def protect(response):
 def page(**context):
     notice = STATE.pop("notice", None) or (None if client_id() else NO_CLIENT_ID)
     context.setdefault("notice", notice)
+    context.setdefault("typed", STATE.pop("typed", ""))
     job = STATE.get("job")
     return render_template("index.html", retry=bool(job) and not {"done", "stale"} & job.keys(),
-                           logged=logged(), history=read_history()[:8], **context)
+                           logged=logged(), **context)
 
 
 def back(notice, url="/"):
@@ -400,6 +401,7 @@ def mix():
     if "job" in STATE:  # pediu outro mix: o anterior não é mais oferecido, mesmo se a leitura falhar
         STATE["job"]["stale"] = True
     text = request.form.get("text", "").strip()
+    STATE["typed"] = text  # se algo falhar, o campo volta preenchido
     try:
         kind, ref, read = request_source(text)
     except ValueError as error:
@@ -407,11 +409,13 @@ def mix():
     before = STATE.get("job")
     source = (kind, ref)
     if before and before["source"] == source and keeps(before):
+        STATE.pop("typed", None)
         return reuse(before)
     if CREATE_LOCK.locked():
         return page(notice=CREATING)
     with slot(READS):
         title, tracks, video, note = read()
+    STATE.pop("typed", None)
     if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
         return page(notice=CREATING)
     try:
@@ -796,7 +800,7 @@ def kept(form, results):
 
 def keep_preview(job):
     """Guarda o que foi preenchido na prévia; devolve (nome, capa)."""
-    name = request.form.get("name", "").strip()[:100]
+    name = " ".join(request.form.get("name", "").split())[:100]
     upload = request.files.get("cover")
     # um byte além do limite basta para o Spotify recusar; o resto não fica na memória
     jpeg = (upload.read(spotify.MAX_COVER + 1) if upload else b"") or job.get("cover")
@@ -1045,8 +1049,11 @@ def edit_playlist(change, success):
 
 @app.post("/rename")
 def rename():
+    name = " ".join(request.form.get("name", "").split())[:100]
+    if not name:
+        return back("Escreva um nome para a playlist.", "/review")
+
     def change(token, done):
-        name = request.form.get("name", "").strip()[:100]
         spotify.rename_playlist(token, done["id"], name)
         done["name"] = name
         remember(done)

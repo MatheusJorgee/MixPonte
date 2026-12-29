@@ -1,66 +1,128 @@
-# MixPonte (nome provisório)
+# MixPonte: take your YouTube mix to Spotify
 
-Página local que cria uma playlist privada no Spotify a partir de um mix do YouTube, de uma playlist do YouTube, de uma lista de músicas em texto ou do nome de uma música. Nada é criado antes de você conferir e confirmar.
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab)
+![Runs on your computer](https://img.shields.io/badge/runs-on%20your%20computer-d6f36b)
 
-## Preparar
+**English** · [Português](README.pt-BR.md)
 
-1. Você precisa de Spotify Premium e de Python (testado com 3.12).
-2. Em <https://developer.spotify.com/dashboard>, crie um app (Web API).
-3. No app, cadastre o Redirect URI exatamente assim: `http://127.0.0.1:8888/callback`
-4. Copie `.env.example` para `.env` e preencha `SPOTIFY_CLIENT_ID`. Não é preciso client secret.
-5. Instale (Windows, PowerShell):
+Paste a YouTube mix, a playlist, a list of songs or a song name. MixPonte searches Spotify, shows what it found, and creates a private playlist only after you confirm. The name is provisional.
 
-       python -m venv .venv
-       .venv\Scripts\pip install -r requirements.txt
+![MixPonte home screen](docs/images/inicio.png)
 
-## Usar
+> [!IMPORTANT]
+> **The app cannot be opened to the public yet.** Under Spotify's rules, only the owner and 5 more registered accounts can sign in. I am looking for ways to lift that limit ([details](#the-barrier-the-5-account-limit)).
 
-    .venv\Scripts\python app.py
+**Contents:** [Why](#why) · [Features](#features) · [The barrier](#the-barrier-the-5-account-limit) ·
+[Install](#install) · [Security](#security) · [Limitations](#limitations) · [Deploy](#deploy)
 
-Ou dê dois cliques em `MixPonte.bat`, que abre a página e liga o programa.
+## Why
 
-Abra <http://127.0.0.1:8888> (use `127.0.0.1`, não `localhost`). Há um campo só; o app entende sozinho o que você colou:
+YouTube builds a mix from any song. If you listen on Spotify, you have to rebuild that list by hand, song by song. With MixPonte you paste the link and check the result.
 
-- **Link de mix** do YouTube ou YouTube Music (`list=RD...`, até 50 músicas).
-- **Link de um vídeo** (`youtu.be/...`, `watch?v=...` ou `shorts/...`): carrega o mix daquele vídeo.
-- **Link de playlist** ou álbum (`list=PL...` ou `OLAK5uy_...`), pública ou não listada. Entram até 100 músicas; o app avisa quando corta.
-- **Várias linhas**: lista com uma música por linha, `Artista - Música` (até 100). Linha sem artista vai para "Conferir".
-- **Uma linha de texto**: nome de música ou de artista. O app usa o primeiro resultado do YouTube Music, carrega o mix dessa música e mostra na prévia qual foi ("Mix a partir de «Título – Artista»").
+## Features
 
-Outros links são recusados com um aviso. Enter busca, Shift+Enter pula linha, e colar um link de vídeo, mix ou playlist já inicia a busca. Na prévia você escolhe nome, capa e músicas e clica em "Criar playlist privada"; no resultado ainda dá para mudar o nome e a capa e acrescentar músicas.
+![Review screen before the playlist is created](docs/images/conferencia.png)
 
-Em cada música de "Conferir" ou "Não encontradas", **Buscar outro nome** procura no Spotify o que você escrever e mostra até 5 resultados para escolher. O que já estava marcado continua marcado, e nada entra na playlist sem o clique de criar ou acrescentar.
+- **One field.** The app tells apart a mix link, a video link, a playlist, a list or a song name.
+- **Nothing is created before you see it.** Songs are split into matched, to be checked and not found.
+- **Pick the right version by its cover.** Each option shows how its length differs from the original (live, remix, instrumental).
+- **Manual search** when the app finds nothing.
+- **Name and cover** of your choice, before or after creating.
+- **Update** an existing playlist with only the new songs.
+- **Download the original list** as `.txt` or `.csv`.
+- **Phone and desktop.**
 
-Você entra no Spotify uma vez em cada navegador: o login fica salvo na pasta `.contas/logins`, dentro da pasta do programa. Quem tiver esses arquivos consegue alterar suas playlists privadas; não os compartilhe. "Sair ou trocar de conta" apaga o do seu navegador. Use o MixPonte só em um computador em que você confia: o navegador envia o cookie do login a qualquer programa que responda em outra porta de 127.0.0.1. Confira o nome da conta antes de criar uma playlist. Cada navegador tem sua própria conferência, e um não vê a do outro.
+![MixPonte on a phone](docs/images/celular.png)
 
-No fim da prévia e do resultado dá para **baixar a lista original** inteira, na ordem lida: em `.txt` (`Artista - Música`, só com o primeiro artista, que você pode colar de volta no app) ou em `.csv` para o Excel.
+> Screenshots use made-up songs and covers. The interface is in Brazilian Portuguese.
 
-**Histórico**, no topo, mostra as playlists criadas: data, nome, link e quantidade de músicas. Cada conta do Spotify tem o seu, na pasta `.contas/historicos`; apague o arquivo para limpar. Sair do Spotify não apaga o histórico, mas ele só aparece para a mesma conta.
+### What you can paste
 
-Cada busca é anotada em `.resultados.jsonl` (músicas da origem e candidatos, sem tokens), para ajustar a comparação.
+| Input | What happens |
+|---|---|
+| Mix link (`list=RD...`) | reads up to 50 songs |
+| Video link (`youtu.be`, `watch?v=`, `shorts/`) | loads that video's mix |
+| Playlist or album link (`list=PL...`, `OLAK5uy_...`) | up to 100 songs, public or unlisted |
+| Several `Artist - Song` lines | up to 100 songs; a line without an artist goes to review |
+| One line of text | takes the first YouTube Music result and loads its mix |
 
-O que o Spotify já respondeu fica guardado por 7 dias em `.buscas.json` (até 1000 buscas, só dados públicos das músicas, sem login), para uma música repetida aparecer na hora. Pode apagar o arquivo quando quiser.
+## The barrier: the 5-account limit
 
-Se você já usava uma versão anterior, o Spotify vai pedir permissão de novo (agora inclui enviar a capa).
+A new Spotify app starts on the Personal tier. There, [only the owner and 5 other people](https://developer.spotify.com/documentation/web-api/concepts/access-tiers) can sign in, each one added by hand in the dashboard, and the owner needs Premium. The sixth person gets an error.
 
-## Atalho na área de trabalho
+Access for everyone requires the Business tier, which asks for [a registered business, verification and approval](https://developer.spotify.com/blog/2026-12-08-updates-to-spotify-for-developers), plus a product that is already public. The 250,000 monthly users requirement was dropped in December 2026. The [developer policy](https://developer.spotify.com/policy) also forbids charging for a feature that depends on Spotify, so the plan is to keep the app free.
 
-No Explorador de Arquivos, clique com o botão direito em `MixPonte.bat`, escolha **Mostrar mais opções** > **Enviar para** > **Área de trabalho (criar atalho)**. Para parar o programa, feche a janela preta.
+**I am looking for ways to lift this limit, within the rules.** What I have looked at so far (December 2026):
 
-## Testes
+| Path | Status |
+|---|---|
+| Apply for the Business tier | needs a company; still unconfirmed whether importing from YouTube is accepted |
+| Hand the list to [Soundiiz](https://soundiiz.com/api/doc/public_import), which already has Spotify access | its API accepted 50 songs; the final transfer is untested; not part of the app for now |
+| Build Spotify links from an open database (ListenBrainz) | found 8 of 50 songs; dropped |
+| Each person uses their own Client ID | works for local installs; needs Premium and setup |
+| A queue rotating the 5 seats | manual and slow; not suitable for a public site |
 
-    .venv\Scripts\python -m pytest -v
+If you know another path, please open an issue.
 
-## Publicar
+## Install
 
-No seu computador nada disto é preciso. Para colocar num servidor, defina as variáveis de ambiente:
+You need Spotify Premium and Python (tested with 3.12).
 
-- `PUBLIC_URL`: o endereço do site, com `https://`. Liga o modo publicado.
-- `MIXPONTE_KEY`: criptografa os logins salvos. Gere uma vez com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` e guarde no cofre de segredos do serviço, nunca no git. Se trocar, todos entram de novo.
-- `SPOTIFY_CLIENT_ID`: como no computador.
-- `PORT` e `BIND`: porta (8888) e interface (127.0.0.1). Em serviços como Render, Railway e Fly.io use `BIND=0.0.0.0`.
-- `PROXY_HOPS`: quantos proxies há na frente do app (1). Um número maior que o real deixa burlar o limite por minuto.
+1. At <https://developer.spotify.com/dashboard>, create an app (Web API).
+2. Register this Redirect URI exactly: `http://127.0.0.1:8888/callback`
+3. Copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID`. No client secret is needed.
+4. Install (Windows, PowerShell):
 
-No painel do Spotify, cadastre `PUBLIC_URL` + `/callback` como Redirect URI. Depois rode `python app.py`.
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
 
-O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória dele. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas`, o `.historico.json` nem o `.resultados.jsonl` do seu computador. E o Spotify libera o app para apenas 5 contas cadastradas enquanto ele estiver em modo de desenvolvimento.
+Or double-click `MixPonte.bat`, which starts the app and opens the page. Go to <http://127.0.0.1:8888> (use `127.0.0.1`, not `localhost`). To stop it, close the console window.
+
+If you used an earlier version, Spotify will ask for permission again, because it now includes uploading the cover.
+
+## Security
+
+- The app asks for two permissions only: create and edit private playlists, and upload a cover.
+- Your login is stored in `.contas/logins`. Anyone with those files can change your private playlists, so do not share them. "Sair ou trocar de conta" (sign out) deletes the one for your browser.
+- Use it only on a computer you trust: the browser sends the login cookie to any program answering on another port of 127.0.0.1.
+- Check the account name before creating a playlist.
+
+### What is stored
+
+| File | Content |
+|---|---|
+| `.contas/historicos` | playlists created by each account; delete to clear |
+| `.resultados.jsonl` | source songs and candidates, no tokens, used to tune matching (not written when deployed) |
+| `.buscas.json` | Spotify search answers for 7 days, up to 1000, public data only; safe to delete |
+
+## Limitations
+
+- YouTube is read with [`ytmusicapi`](https://github.com/sigma67/ytmusicapi), an unofficial library that may stop working.
+- Mixes made for your YouTube account cannot be read without signing in; the app uses the video's mix and says so.
+- Matching is sometimes wrong, mostly between versions. Check before creating.
+- The interface is in Brazilian Portuguese only.
+
+## Tests
+
+```powershell
+.venv\Scripts\python -m pytest -v
+```
+
+## Deploy
+
+None of this is needed on your own computer. On a server, set these environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `PUBLIC_URL` | site address with `https://`; turns on deployed mode |
+| `MIXPONTE_KEY` | encrypts saved logins. Generate once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and keep it in the host's secret store, never in git. Changing it signs everyone out |
+| `SPOTIFY_CLIENT_ID` | same as locally |
+| `PORT`, `BIND` | port (8888) and interface (127.0.0.1). On Render, Railway and Fly.io use `BIND=0.0.0.0` |
+| `PROXY_HOPS` | number of proxies in front of the app (1). A number higher than the real one lets the per-minute limit be bypassed |
+
+Add `PUBLIC_URL` + `/callback` as a Redirect URI in the Spotify dashboard, then run `python app.py`.
+
+The app does not serve HTTPS itself: your host or a proxy (Caddy, nginx) must. Run a single process, because sessions live in memory. The `.contas` folder must survive restarts. Do not copy `.contas`, `.historico.json` or `.resultados.jsonl` from your computer to the server. The 5-account limit still applies on a server.

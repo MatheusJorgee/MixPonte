@@ -186,7 +186,7 @@ def review(client):
 def test_so_o_clique_cria_e_so_com_as_certas(client, fake):
     assert login(client).location == "/review"
     preview = client.get("/review").text
-    assert "Criar playlist privada" in preview and 'value="Mix: Timidez"' in preview
+    assert "Criar playlist privada" in preview and ">Mix: Timidez</textarea>" in preview
     assert checked(preview) == ["0", "3"] and not fake.created
     html = confirm(client, preview).text
     assert [(token, name, uris) for token, name, uris in fake.created] == [
@@ -491,7 +491,7 @@ def test_renomear(client, fake):
     _, mix = done(client)
     assert post(client, "/rename", mix=mix, name="Forró").location == "/review"
     assert fake.renamed == [("abc", "Forró")]
-    assert 'value="Forró"' in client.get("/review").text
+    assert ">Forró</textarea>" in client.get("/review").text
     post(client, "/rename", mix=mix, name="  ")
     assert "Escreva um nome" in client.get("/review").text and len(fake.renamed) == 1
     post(client, "/rename", mix=mix, name="a" * 150)
@@ -880,7 +880,7 @@ def test_previa_tem_capa_nome_e_arte(client, fake, monkeypatch):
 def test_nome_e_desmarcadas_valem_na_criacao(client, fake):
     login(client)
     html = confirm(client, certa=["3"], name="  Forró  ").text
-    assert fake.created == [("token", "Forró", ["uri:xote"])] and 'value="Forró"' in html
+    assert fake.created == [("token", "Forró", ["uri:xote"])] and ">Forró</textarea>" in html
     assert "Certas que não entraram (1)" in html
 
 
@@ -912,7 +912,7 @@ def test_falha_ao_criar_guarda_as_escolhas(client, fake):
     login(client)
     confirm(client, certa=["3"], name="Forró", escolha1="0", cover=(io.BytesIO(b"\xff\xd8\xffnova"), "f.jpg"))
     html = client.get("/review").text
-    assert checked(html) == ["3"] and 'value="Forró"' in html and "base64,/9j/bm92YQ==" in html
+    assert checked(html) == ["3"] and ">Forró</textarea>" in html and "base64,/9j/bm92YQ==" in html
     assert re.search(r'name="escolha1" value="0" checked', html)
     fake.create_error = None
     confirm(client, html, escolha1="0", name="Forró")
@@ -946,13 +946,14 @@ def test_tela_tem_um_campo_e_um_botao(client):
     form = re.search(r'<form method="post" action="/mix".*?</form>', html, re.S)[0]
     assert re.findall(r'<(?:input|textarea|select)[^>]* name="(\w+)"', form) == ["csrf", "text"]
     assert form.count("<button") == 1 and 'type="radio"' not in html and "Destino" not in html
-    assert "playlist do YouTube" in html and "uma música por linha" in html and "nome de uma música" in html
+    assert "Cole um link, uma lista ou uma música." in html
+    assert "playlist do YouTube" in html and "uma música por linha" in html
 
 
 def test_playlist_usa_nome_capa_e_aviso(client, fake, playlist):
     playlist["note"] = "82 ficaram de fora."
     preview = send(client, text=PL)
-    assert 'value="Forró bom"' in preview and "82 ficaram de fora" in preview and not fake.created
+    assert ">Forró bom</textarea>" in preview and "82 ficaram de fora" in preview and not fake.created
     assert "Na playlist:" in preview and "No mix:" not in preview
     html = confirm(client, preview).text
     assert fake.created == [("renovado", "Forró bom", ["uri:timidez", "uri:xote"])]
@@ -969,7 +970,7 @@ def test_mesma_playlist_nao_duplica_e_outra_origem_le_de_novo(client, fake, play
 
 def test_lista_de_texto(client, fake):
     preview = send(client, text="Cavalo de Pau - Timidez\nFalamansa - Xote <b>\nSumida")
-    assert 'value="Minha lista"' in preview and checked(preview) == ["0", "1"]
+    assert ">Minha lista</textarea>" in preview and checked(preview) == ["0", "1"]
     assert "0:00" not in preview and "Na lista:" in preview
     assert "placeholder.gif" not in preview and 'src="data:image/gif' in preview
     html = confirm(client, preview).text
@@ -1011,7 +1012,7 @@ def test_link_misturado_com_texto_avisa(client, fake, text):
 def test_uma_linha_de_texto_vira_o_mix_da_musica(client, fake, text):
     preview = send(client, text=text)
     assert fake.names == [text.strip()] and fake.mixes == ["ctETsCsIRgk"]
-    assert "Mix a partir de «Timidez – Cavalo de Pau»" in preview and 'value="Mix: Timidez"' in preview
+    assert "Mix a partir de «Timidez – Cavalo de Pau»" in preview and ">Mix: Timidez</textarea>" in preview
     assert "No mix:" in preview and checked(preview) == ["0", "3"] and not fake.created
     assert "Mix a partir de" in confirm(client, preview).text
 
@@ -1028,7 +1029,7 @@ def test_nome_que_nao_existe_avisa(client, fake):
 
 
 def test_link_sem_https_e_com_espacos(client, fake):
-    assert 'value="Mix: Timidez"' in send(client, text=f" {LINK.removeprefix('https://')}\r\n")
+    assert ">Mix: Timidez</textarea>" in send(client, text=f" {LINK.removeprefix('https://')}\r\n")
     assert not fake.names
 
 
@@ -1149,7 +1150,7 @@ def test_buscar_a_mao_na_previa_nao_perde_as_escolhas(client, fake, by_hand):
     assert response.location == "/review#m2" and fake.queries[-1] == "outro nome"
     html = client.get("/review").text
     assert 'id="m2"' in html and options(html, 2) == [(str(n), False, f"Sumida {n}") for n in range(5)]
-    assert checked(html) == ["3"] and options(html, 1)[0][1] and 'value="Forró"' in html
+    assert checked(html) == ["3"] and options(html, 1)[0][1] and ">Forró</textarea>" in html
     assert "base64,/9j/bm92YQ==" in html and 'value="outro nome"' in html and 'value="rascunho"' in html
     assert "Conferir (2)" in html and "Não encontradas" not in html and not fake.created
     confirm(client, html, certa=["3"], escolha1="0", escolha2="4", name="Forró")
@@ -1276,7 +1277,7 @@ def past(client):
     """Linhas da página Histórico: [(link, nome, detalhes)]."""
     response = client.get("/historico")
     assert response.status_code == 200
-    return re.findall(r'<li><a href="(.*?)">(.*?)</a><span class="meta">(.*?)</span>', response.text)
+    return [(link, name, when + " · " + count) for link, name, when, count in re.findall(r'<li><a href="(.*?)">(.*?)</a><span class="meta">(.*?)</span><span class="meta">(.*?)</span>', response.text)]
 
 
 def test_historico_vazio_e_link_no_topo(client, fake):
@@ -1498,12 +1499,13 @@ def test_sem_nome_nem_material_de_outra_marca(client):
     assert "suno" not in client.get("/").text.lower()
 
 
-def test_inicio_mostra_as_playlists_e_so_capas_de_hosts_conhecidos(client, fake):
+def test_minhas_playlists_so_fora_do_inicio_e_so_capas_de_hosts_conhecidos(client, fake):
     saved_history().write_text(json.dumps({"data": "2026-12-25T10:00:00", "nome": "Forró <b>", "quantidade": 3,
                                             "link": "https://open.spotify.com/playlist/abc",
                                             "capas": ["https://i.scdn.co/image/x", "javascript:alert(1)", 7]}), encoding="utf-8")
-    html = client.get("/").text
-    assert "Suas playlists" in html and "Forró &lt;b&gt;" in html
+    assert "Forr" + chr(243) + " &lt;b&gt;" not in client.get("/").text
+    html = client.get("/historico").text
+    assert "Forró &lt;b&gt;" in html
     assert 'src="https://i.scdn.co/image/x"' in html and "javascript:alert" not in html
 
 
@@ -1785,3 +1787,16 @@ def test_busca_em_andamento_nao_segura_o_pedido(client, fake):
     busy.acquire()
     response = client.get("/review?buscar=1")
     assert response.headers["Refresh"] == "3" and "location.replace" not in response.text and fake.queries == []
+
+
+def test_nome_so_com_espacos_nao_renomeia(client, fake):
+    _, mix = done(client)
+    post(client, "/rename", mix=mix, name="   ")
+    assert "Escreva um nome" in client.get("/review").text
+    assert past(client)[0][1] == "Mix: Timidez"
+
+
+def test_link_recusado_continua_no_campo_sem_virar_html(client, fake):
+    html = post(client, "/mix", text="https://example.com/</textarea><script>x</script>").text
+    assert "&lt;/textarea&gt;&lt;script&gt;x" in html and "<script>x" not in html
+    assert "example.com" not in client.get("/").text
