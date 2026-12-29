@@ -1,5 +1,5 @@
-{% extends "base.html" %}
-{% from "chat.html" import me, mark %}
+{% extends "layout.html" %}
+{% from "partials/bubbles.html" import me, mark %}
 {% block title %}{{ t("Procurando") }}{% endblock %}
 {% block head %}<noscript><meta http-equiv="refresh" content="0;url=/review?buscar=1"></noscript>{% endblock %}
 {% block main %}

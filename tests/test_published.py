@@ -7,7 +7,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-import spotify
+from mixponte import spotify
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -20,12 +20,13 @@ def run(code, **env):
 
 def test_publicado_liga_https_cookie_seguro_e_so_o_proprio_endereco():
     out = run("""
-import json, app
-client = app.app.test_client()
+import json
+from mixponte import config, web
+client = web.app.test_client()
 page = client.get("/", base_url="https://ponte.example")
 other = client.get("/", base_url="https://outro.example")
 print(json.dumps([page.status_code, page.headers["Set-Cookie"], page.headers["Strict-Transport-Security"],
-                  other.status_code, app.REDIRECT_URI]))
+                  other.status_code, config.REDIRECT_URI]))
 """)
     status, cookie, hsts, other, redirect = json.loads(out.stdout)
     assert (status, other, redirect) == (200, 400, "https://ponte.example/callback")
@@ -35,11 +36,11 @@ print(json.dumps([page.status_code, page.headers["Set-Cookie"], page.headers["St
 
 def test_o_limite_conta_quem_visita_e_nao_o_proxy():
     out = run("""
-import app
-app.MAX_POSTS = 1
-app.check_csrf.__code__ = (lambda: None).__code__
+from mixponte import security, web
+security.MAX_POSTS = 1
+security.check_csrf.__code__ = (lambda: None).__code__
 def send(who):
-    return app.app.test_client().post("/logout", base_url="https://ponte.example",
+    return web.app.test_client().post("/logout", base_url="https://ponte.example",
                                       headers={"X-Forwarded-For": who}).status_code
 print(send("1.1.1.1"), send("2.2.2.2"), send("1.1.1.1"))
 """)
@@ -56,8 +57,8 @@ def test_nao_sobe_publicado_sem_protecao():
 
 def test_publicado_nao_diz_que_so_roda_neste_computador():
     out = run("""
-import app
-print("só neste computador" in app.app.test_client().get("/", base_url="https://ponte.example").text)
+from mixponte import web
+print("só neste computador" in web.app.test_client().get("/", base_url="https://ponte.example").text)
 """)
     assert out.stdout.strip() == "False", out.stderr
 

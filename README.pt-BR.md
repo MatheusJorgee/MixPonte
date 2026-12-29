@@ -7,7 +7,7 @@
 
 Cole um mix, uma playlist do YouTube, uma lista de músicas ou o nome de uma música. O MixPonte procura tudo no Spotify, mostra o que achou e só cria a playlist, privada, depois que você confirma. O nome é provisório.
 
-![Tela inicial do MixPonte](docs/images/inicio.png)
+![Tela inicial do MixPonte](docs/images/pt-BR/home.png)
 
 > [!IMPORTANT]
 > **O app ainda não pode ser aberto ao público.** Pelas regras do Spotify, só o dono e mais 5 contas cadastradas conseguem entrar. Estou procurando soluções para tirar esse limite ([detalhes](#a-barreira-o-limite-de-5-contas)).
@@ -21,7 +21,7 @@ O YouTube monta sozinho um mix a partir de qualquer música. Quem ouve no Spotif
 
 ## Recursos
 
-![Conferência antes de criar a playlist](docs/images/conferencia.png)
+![Conferência antes de criar a playlist](docs/images/pt-BR/review.png)
 
 - **Um campo só.** O app entende se é link de mix, de vídeo, de playlist, uma lista ou o nome de uma música.
 - **Nada é criado sem você ver.** As músicas saem separadas em certas, para conferir e não encontradas.
@@ -32,7 +32,7 @@ O YouTube monta sozinho um mix a partir de qualquer música. Quem ouve no Spotif
 - **Baixar a lista original** em `.txt` ou `.csv`.
 - **Celular e computador.**
 
-![MixPonte no celular](docs/images/celular.png)
+![MixPonte no celular](docs/images/pt-BR/phone.png)
 
 > As telas usam músicas e capas inventadas.
 

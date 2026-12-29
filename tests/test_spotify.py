@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import requests
 
-import spotify
+from mixponte import spotify
 
 
 class Response:

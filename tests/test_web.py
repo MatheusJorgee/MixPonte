@@ -15,13 +15,12 @@ import pytest
 import requests
 from werkzeug.serving import make_server
 
-import app as web
-import idioma
-import spotify
-import youtube
-from buscas import SearchCache
-from matching import Track, classify, read_list
+from mixponte.search_cache import SearchCache
+import app as launcher
+from mixponte import config, downloads, history, i18n, lookup, matching, playlists, security, sessions, spotify, storage, web, youtube
+from mixponte.matching import Track, classify, read_list
 
+ROOT = Path(__file__).resolve().parent.parent
 LINK = "https://youtube.com/playlist?list=RDctETsCsIRgk"
 BASE = "http://127.0.0.1:8888"
 JPEG = b"\xff\xd8\xffcapa"
@@ -100,26 +99,26 @@ class Fake:
 @pytest.fixture(autouse=True)
 def searches(monkeypatch, tmp_path):
     """Nenhum teste usa as buscas guardadas de verdade."""
-    monkeypatch.setattr(web, "SEARCHES", SearchCache(tmp_path / ".buscas.json"), raising=False)
-    return web.SEARCHES
+    monkeypatch.setattr(lookup, "SEARCHES", SearchCache(tmp_path / ".buscas.json"), raising=False)
+    return lookup.SEARCHES
 
 
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
     fake = Fake()
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "cliente")
-    web.POSTS.clear()
-    monkeypatch.setattr(web, "read_mix", fake.read_mix)
-    monkeypatch.setattr(web, "find_song", fake.find_song, raising=False)
+    security.POSTS.clear()
+    monkeypatch.setattr(youtube, "read_mix", fake.read_mix)
+    monkeypatch.setattr(youtube, "find_song", fake.find_song, raising=False)
     for name in ["search", "create_playlist", "add_items", "rename_playlist", "set_cover", "refresh"]:
         monkeypatch.setattr(spotify, name, getattr(fake, name))
-    monkeypatch.setattr(web.requests, "get", fake.get)
-    monkeypatch.setattr(web, "DATA_DIR", tmp_path / ".contas")
-    monkeypatch.setattr(web, "new_sid", lambda: SID)
+    monkeypatch.setattr(playlists.requests, "get", fake.get)
+    monkeypatch.setattr(storage, "DATA_DIR", tmp_path / ".contas")
+    monkeypatch.setattr(sessions, "new_sid", lambda: SID)
     monkeypatch.setattr(spotify, "me", lambda token: ("usuario", "Ana <b>"))
-    monkeypatch.setattr(web, "LOG_FILE", tmp_path / ".resultados.jsonl")
+    monkeypatch.setattr(storage, "LOG_FILE", tmp_path / ".resultados.jsonl")
     monkeypatch.setattr(spotify, "get_token", lambda *args: ("token", "refresh"))
-    web.SESSIONS.clear()
+    sessions.SESSIONS.clear()
     return fake
 
 
@@ -137,7 +136,7 @@ def new_client():
 
 
 def post(client, url, **data):
-    return client.post(url, data={"csrf": web.csrf_for(SID), **data})
+    return client.post(url, data={"csrf": sessions.csrf_for(SID), **data})
 
 
 def login(client):
@@ -266,10 +265,10 @@ def test_sem_estado(client, method, url, notice):
 
 def test_callback_recusado(client):
     post(client, "/mix", text=LINK)
-    state = web.SESSIONS[SID]["oauth_state"]
+    state = sessions.SESSIONS[SID]["oauth_state"]
     response = client.get(f"/callback?error=access_denied&state={state}", follow_redirects=True)
     assert "não foi autorizado" in response.text
-    assert "token" not in web.SESSIONS[SID]
+    assert "token" not in sessions.SESSIONS[SID]
 
 
 @pytest.mark.parametrize("query", ["code=c&state=errado", "code=c", ""])
@@ -277,7 +276,7 @@ def test_callback_state_errado(client, query):
     post(client, "/mix", text=LINK)
     response = client.get(f"/callback?{query}", follow_redirects=True)
     assert "Não foi possível confirmar o login" in response.text
-    assert "token" not in web.SESSIONS[SID]
+    assert "token" not in sessions.SESSIONS[SID]
 
 
 @pytest.mark.parametrize("step", ["search", "create"])
@@ -286,7 +285,7 @@ def test_401_pede_login_e_depois_continua(client, fake, step):
     setattr(fake, f"{step}_error", error)
     login(client)
     response = client.get("/review") if step == "search" else confirm(client)
-    assert "token" not in web.SESSIONS[SID]
+    assert "token" not in sessions.SESSIONS[SID]
     assert "Entrar no Spotify" in response.text and "accounts.spotify.com/authorize" in response.text
     setattr(fake, f"{step}_error", None)
     preview = client.get("/review").text
@@ -357,7 +356,7 @@ def test_revisao_lenta_nao_sobrescreve_mix_novo(client, fake, monkeypatch):
     def search(token, query):
         if not newer:  # no meio da busca do mix A, o usuário cola o mix B e revisa
             newer.append(None)
-            monkeypatch.setattr(web, "read_mix", lambda video: other)
+            monkeypatch.setattr(youtube, "read_mix", lambda video: other)
             post(client, "/mix", text=LINK)
             newer[0] = client.get("/review").text
         return fake.search(token, query)
@@ -518,7 +517,7 @@ def test_falha_na_capa_so_avisa(client, fake, attribute, error):
 
 
 def upload(client, mix, data):
-    return client.post("/cover", data={"csrf": web.csrf_for(SID), "mix": mix, "cover": (io.BytesIO(data), "f.jpg")})
+    return client.post("/cover", data={"csrf": sessions.csrf_for(SID), "mix": mix, "cover": (io.BytesIO(data), "f.jpg")})
 
 
 def test_enviar_foto(client, fake):
@@ -538,8 +537,8 @@ def test_foto_grande_demais(client, fake):
 
 def test_login_e_salvo_e_reusado(client, fake):
     done(client)
-    assert spotify.load_refresh(web.token_file(SID)) == "refresh"
-    web.SESSIONS.clear()  # programa reiniciado
+    assert spotify.load_refresh(sessions.token_file(SID)) == "refresh"
+    sessions.SESSIONS.clear()  # programa reiniciado
     assert post(client, "/mix", text=LINK).location == "/review"
     assert "playlist/abc" in confirm(client).text
     assert fake.refreshed == ["refresh"] and fake.created[-1][0] == "renovado"
@@ -547,31 +546,31 @@ def test_login_e_salvo_e_reusado(client, fake):
 
 def test_token_vencido_e_renovado(client, fake):
     _, mix = done(client)
-    web.SESSIONS[SID]["expires"] = time.time() - 1
+    sessions.SESSIONS[SID]["expires"] = time.time() - 1
     post(client, "/add", mix=mix, escolha1="0")
     assert fake.refreshed == ["refresh"] and fake.added
 
 
 @pytest.mark.parametrize("content", ["lixo", '{"refresh_token": "r", "scope": "antigo"}'])
 def test_login_salvo_que_nao_serve_pede_login(client, fake, content):
-    web.token_file(SID).parent.mkdir(parents=True)
-    web.token_file(SID).write_text(content, encoding="utf-8")
+    sessions.token_file(SID).parent.mkdir(parents=True)
+    sessions.token_file(SID).write_text(content, encoding="utf-8")
     assert "accounts.spotify.com" in post(client, "/mix", text=LINK).location
     assert not fake.refreshed
 
 
 def test_login_revogado_pede_login(client, fake):
-    spotify.save_refresh("velho", web.token_file(SID))
+    spotify.save_refresh("velho", sessions.token_file(SID))
     fake.refresh_error = spotify.InvalidGrant("erro 400", 401)
     response = post(client, "/mix", text=LINK)
-    assert "accounts.spotify.com" in response.location and not web.token_file(SID).exists()
+    assert "accounts.spotify.com" in response.location and not sessions.token_file(SID).exists()
 
 
 def test_sem_rede_ao_renovar_nao_apaga_o_login(client, fake):
-    spotify.save_refresh("bom", web.token_file(SID))
+    spotify.save_refresh("bom", sessions.token_file(SID))
     fake.refresh_error = spotify.SpotifyError("Não foi possível falar com o Spotify.")
     assert "Não foi possível falar" in post(client, "/mix", text=LINK).text
-    assert web.token_file(SID).exists()
+    assert sessions.token_file(SID).exists()
 
 
 def test_login_que_nao_da_para_salvar(client, fake, monkeypatch):
@@ -589,7 +588,7 @@ def test_sair(client, fake):
     done(client)
     assert 'action="/logout"' in client.get("/").text
     assert post(client, "/logout").location == "/"
-    assert not web.token_file(SID).exists() and "token" not in web.SESSIONS[SID]
+    assert not sessions.token_file(SID).exists() and "token" not in sessions.SESSIONS[SID]
     assert 'action="/logout"' not in client.get("/").text
     location = post(client, "/mix", text=LINK).location
     assert "accounts.spotify.com" in location and "show_dialog=true" in location
@@ -597,28 +596,28 @@ def test_sair(client, fake):
 
 def test_pagina_de_erro_nao_entrega_o_csrf(client, fake):
     done(client)
-    assert web.csrf_for(SID) not in client.get("/", headers={"Host": "evil.com"}).text
+    assert sessions.csrf_for(SID) not in client.get("/", headers={"Host": "evil.com"}).text
 
 
 def test_registro_de_resultados(client, fake):
     done(client)
     client.get("/review")
-    lines = [json.loads(line) for line in web.LOG_FILE.read_text(encoding="utf-8").splitlines()]
+    lines = [json.loads(line) for line in storage.LOG_FILE.read_text(encoding="utf-8").splitlines()]
     assert len(lines) == len(MIX)
     assert lines[0]["origem"] == {"titulo": "Timidez", "artistas": ["Cavalo de Pau"], "duracao": 190}
     assert lines[0]["status"] == "certa" and lines[0]["data"]
     assert lines[0]["candidatos"] == [{"titulo": "Timidez", "artistas": ["Cavalo de Pau"], "duracao": 192}]
-    assert "token" not in web.LOG_FILE.read_text(encoding="utf-8")
+    assert "token" not in storage.LOG_FILE.read_text(encoding="utf-8")
 
 
 def test_registro_que_falha_nao_impede_a_playlist(client, fake, monkeypatch, tmp_path):
-    monkeypatch.setattr(web, "LOG_FILE", tmp_path)  # é uma pasta: não dá para escrever
+    monkeypatch.setattr(storage, "LOG_FILE", tmp_path)  # é uma pasta: não dá para escrever
     assert "playlist/abc" in done(client)[0]
 
 
 def test_arquivos_ficam_na_pasta_do_programa():
-    folder = Path(web.__file__).resolve().parent
-    source = (folder / "app.py").read_text(encoding="utf-8")
+    folder = ROOT
+    source = "".join((folder / "mixponte" / name).read_text(encoding="utf-8") for name in ("storage.py", "lookup.py"))
     assert 'APP_DIR / ".resultados.jsonl"' in source
     ignored = (folder / ".gitignore").read_text(encoding="utf-8").split()
     assert 'APP_DIR / ".buscas.json"' in source
@@ -642,7 +641,7 @@ def contrast(a, b):
 
 
 def test_borda_do_campo_tem_contraste(client):
-    css = client.get("/").text
+    css = client.get("/static/css/style.css").text
     colors = dict(re.findall(r"--(\w+):(#[0-9a-f]{6})", css))
     border = colors[re.search(r"input\[type=text\][^}]*border:2px solid var\(--(\w+)\)", css)[1]]
     assert contrast(border, colors["paper"]) >= 3 and contrast(border, "#ffffff") >= 3
@@ -667,14 +666,14 @@ def test_conferir_tambem_busca_so_pelo_titulo(client, fake, monkeypatch):
         return [live] if query == "Timidez Cavalo de Pau" else [live, exact]
 
     monkeypatch.setattr(spotify, "search", search)
-    result = web.find("token", MIX[0])
+    result = lookup.find("token", MIX[0])
     assert queries == ["Timidez Cavalo de Pau", "Timidez"]
     assert result["status"] == "certa"
     assert [c.uri for c in result["candidates"]] == ["uri:exata", "uri:live"]  # sem repetir
 
 
 def test_certa_nao_busca_de_novo(client, fake):
-    web.find("token", MIX[0])
+    lookup.find("token", MIX[0])
     assert fake.queries == ["Timidez Cavalo de Pau"]
 
 
@@ -700,13 +699,13 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
             post(first, "/mix", text=LINK)
             if already == "done":
                 confirm(first)
-            reads.append(web.SESSIONS[SID]["job"])
+            reads.append(sessions.SESSIONS[SID]["job"])
         return MIX
 
-    spotify.save_refresh("salvo", web.token_file(SID), "usuario")
-    monkeypatch.setattr(web, "read_mix", read_mix)
+    spotify.save_refresh("salvo", sessions.token_file(SID), "usuario")
+    monkeypatch.setattr(youtube, "read_mix", read_mix)
     assert post(client, "/mix", text=LINK).location == "/review"
-    assert web.SESSIONS[SID]["job"] is reads[1]  # o mix da primeira aba não é trocado
+    assert sessions.SESSIONS[SID]["job"] is reads[1]  # o mix da primeira aba não é trocado
     page = client.get("/review").text
     if already == "nada":
         confirm(client, page)
@@ -714,7 +713,7 @@ def test_mesmo_link_em_duas_abas_cria_uma_playlist(client, fake, monkeypatch, al
 
 
 def test_sair_durante_a_renovacao_apaga_o_login(client, fake, monkeypatch):
-    spotify.save_refresh("salvo", web.token_file(SID), "usuario")
+    spotify.save_refresh("salvo", sessions.token_file(SID), "usuario")
     entered, go = threading.Event(), threading.Event()
 
     def refresh(client_id, token):
@@ -732,19 +731,19 @@ def test_sair_durante_a_renovacao_apaga_o_login(client, fake, monkeypatch):
     go.set()
     renewing.join(5)
     leaving.join(5)
-    assert not web.token_file(SID).exists() and "token" not in web.SESSIONS[SID]
+    assert not sessions.token_file(SID).exists() and "token" not in sessions.SESSIONS[SID]
 
 
 @pytest.mark.parametrize("status", [400, 401])
 def test_outro_erro_ao_renovar_nao_apaga_o_login(client, fake, status):
-    spotify.save_refresh("bom", web.token_file(SID))
+    spotify.save_refresh("bom", sessions.token_file(SID))
     fake.refresh_error = spotify.SpotifyError(f"O Spotify respondeu com erro {status}.", status)
     post(client, "/mix", text=LINK)
-    assert web.token_file(SID).exists()
+    assert sessions.token_file(SID).exists()
 
 
 def test_ninguem_escuta_junto_na_porta():
-    server = web.Server("127.0.0.1", 0, web.app)
+    server = launcher.Server("127.0.0.1", 0, web.app)
     try:
         with socket.socket() as intruder:
             intruder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -766,19 +765,19 @@ def test_navegador_so_abre_se_a_porta_for_nossa(monkeypatch, taken):
         def serve_forever(self):
             pass
 
-    monkeypatch.setattr(web, "Server", Fake)
-    monkeypatch.setattr(web.webbrowser, "open", opened.append)
-    monkeypatch.setattr(web.sys, "argv", ["app.py", "--abrir"])
+    monkeypatch.setattr(launcher, "Server", Fake)
+    monkeypatch.setattr(launcher.webbrowser, "open", opened.append)
+    monkeypatch.setattr(launcher.sys, "argv", ["app.py", "--abrir"])
     if taken:
         with pytest.raises(SystemExit):
-            web.main()
+            launcher.main()
     else:
-        web.main()
-    assert opened == ([] if taken else [web.URL])
+        launcher.main()
+    assert opened == ([] if taken else [config.URL])
 
 
 def test_janela_do_atalho_so_fica_aberta_em_erro():
-    bat = (Path(web.__file__).parent / "MixPonte.bat").read_text()
+    bat = (ROOT / "MixPonte.bat").read_text()
     assert "if errorlevel 1 pause" in bat and "app.py --abrir" in bat and "start http" not in bat
 
 
@@ -816,14 +815,14 @@ def test_progresso_de_mix_substituido_ou_com_erro_some(client, fake, monkeypatch
     seen = []
 
     def search(token, query):
-        web.SESSIONS[SID]["job"]["stale"] = True  # outro link foi colado
+        sessions.SESSIONS[SID]["job"]["stale"] = True  # outro link foi colado
         seen.append(new_client().get("/progress").json)
         raise spotify.SpotifyError("x")
 
     monkeypatch.setattr(spotify, "search", search)
     client.get("/review")
     assert seen and not any(seen)
-    del web.SESSIONS[SID]["job"]["stale"]
+    del sessions.SESSIONS[SID]["job"]["stale"]
     assert client.get("/progress").json == {}
 
 
@@ -929,13 +928,13 @@ def playlist(monkeypatch):
     def read_playlist(playlist_id):
         return reads["name"], reads["tracks"], reads["video"], reads["note"]
 
-    monkeypatch.setattr(web, "read_playlist", read_playlist)
+    monkeypatch.setattr(youtube, "read_playlist", read_playlist)
     return reads
 
 
 def send(client, **data):
     """Cola link ou lista já logado e devolve a prévia."""
-    spotify.save_refresh("salvo", web.token_file(SID), "usuario")
+    spotify.save_refresh("salvo", sessions.token_file(SID), "usuario")
     assert post(client, "/mix", **data).location == "/review"
     return client.get("/review").text
 
@@ -974,7 +973,7 @@ def test_lista_de_texto(client, fake):
     assert "placeholder.gif" not in preview and 'src="data:image/gif' in preview
     html = confirm(client, preview).text
     assert fake.created == [("renovado", "Minha lista", ["uri:timidez", "uri:xote"])]
-    assert not fake.downloads and not fake.covers and "0:00" not in html and "capa" not in web.SESSIONS[SID].get("notice", "")
+    assert not fake.downloads and not fake.covers and "0:00" not in html and "capa" not in sessions.SESSIONS[SID].get("notice", "")
     assert "playlist/abc" in send(client, text="1. Cavalo de Pau - Timidez\n\nFalamansa - Xote <b>\nSumida")
     assert len(fake.created) == 1
 
@@ -998,13 +997,13 @@ def test_campo_vazio_avisa(client, fake):
     "youtube.com", "www.exemplo.xyz", "https://youtu.be/curto", "https://[youtube.com", "HTTPS://EXEMPLO.COM"])
 def test_link_que_nao_serve_avisa_e_nunca_vira_texto(client, fake, text):
     html = post(client, "/mix", text=text).text
-    assert "Não consigo usar esse link" in html and not fake.names and "job" not in web.SESSIONS[SID]
+    assert "Não consigo usar esse link" in html and not fake.names and "job" not in sessions.SESSIONS[SID]
 
 
 @pytest.mark.parametrize("text", [f"olha {LINK}", f"Falamansa - Xote\n{LINK}", f"{LINK}\n{LINK}"])
 def test_link_misturado_com_texto_avisa(client, fake, text):
     assert "Cole só o link" in post(client, "/mix", text=text).text
-    assert not fake.names and "job" not in web.SESSIONS[SID]
+    assert not fake.names and "job" not in sessions.SESSIONS[SID]
 
 
 @pytest.mark.parametrize("text", ["Timidez", " Cavalo de Pau - Timidez \r\n\r\n", "will.i.am", "Dr.Dre/Snoop", "AC/DC", "R.E.M."])
@@ -1033,10 +1032,11 @@ def test_link_sem_https_e_com_espacos(client, fake):
 
 
 def test_paginas_nao_pedem_nada_de_fora(client):
-    html = client.get("/").text
-    assert not re.search(r"@import|url\((?!/static/)|<link|<script src", html)  # só arquivos do próprio app
-    for font in re.findall(r"url\((/static/[^)]+)\)", html):
-        assert client.get(font).data[:4] == b"wOF2"
+    html, css = client.get("/").text, client.get("/static/css/style.css").text
+    assert re.findall(r'<link[^>]*href="([^"]*)"', html) == ["/static/css/style.css"]  # só arquivos do próprio app
+    assert not re.search(r"@import|url\(|<script src", html) and not re.search(r"@import|url\((?!\.\./fonts/)", css)
+    fonts = re.findall(r"url\(\.\./fonts/([^)]+)\)", css)
+    assert fonts and all(client.get(f"/static/fonts/{font}").data[:4] == b"wOF2" for font in fonts)
 
 
 def numbers(count):
@@ -1060,7 +1060,7 @@ def test_busca_em_paralelo_mantem_a_ordem(client, fake, monkeypatch):
     monkeypatch.setattr(spotify, "search", search)
     confirm(client, send(client, text=numbers(20)))
     assert fake.created[0][2] == [f"uri:{n}" for n in range(20)]
-    assert 1 < most[0] <= web.SEARCH_WORKERS <= 5
+    assert 1 < most[0] <= lookup.SEARCH_WORKERS <= 5
 
 
 @pytest.mark.parametrize("status,message", [(429, "pausa longa"), (401, "Entre de novo")])
@@ -1083,8 +1083,8 @@ def test_erro_em_uma_busca_para_as_outras(client, fake, monkeypatch, status, mes
 
     monkeypatch.setattr(spotify, "search", search)
     assert message in send(client, text=numbers(40))
-    assert len({query.split()[1] for query in asked if query.startswith("Faixa")}) <= web.SEARCH_WORKERS
-    assert "results" not in web.SESSIONS[SID]["job"] and client.get("/progress").json == {}
+    assert len({query.split()[1] for query in asked if query.startswith("Faixa")}) <= lookup.SEARCH_WORKERS
+    assert "results" not in sessions.SESSIONS[SID]["job"] and client.get("/progress").json == {}
 
 
 def test_link_de_um_video_carrega_o_mix_dele(client, fake):
@@ -1096,7 +1096,7 @@ def test_link_de_um_video_carrega_o_mix_dele(client, fake):
 
 def test_log_do_servidor_nao_mostra_o_code(client, fake, caplog):
     caplog.set_level("INFO")
-    server = make_server("127.0.0.1", 0, web.app, request_handler=web.Handler)
+    server = make_server("127.0.0.1", 0, web.app, request_handler=launcher.Handler)
     thread = threading.Thread(target=server.handle_request)
     thread.start()
     with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as sock:
@@ -1117,9 +1117,9 @@ def test_servidor_usa_o_log_sem_code(monkeypatch):
         def serve_forever(self):
             pass
 
-    monkeypatch.setattr(web, "Server", Fake)
-    web.main()
-    assert built == [("127.0.0.1", web.Handler)]
+    monkeypatch.setattr(launcher, "Server", Fake)
+    launcher.main()
+    assert built == [("127.0.0.1", launcher.Handler)]
 
 
 HITS = [Track(f"Sumida {n}", ["Achada"], 100 + n, f"uri:achada{n}") for n in range(7)]
@@ -1266,8 +1266,8 @@ def test_erro_ao_buscar_a_mao_nao_perde_as_escolhas(client, fake, created):
 
 def saved_history():
     """O arquivo de histórico da conta, com a sessão já sabendo de quem é."""
-    web.SESSIONS[SID]["user"] = "usuario"
-    path = web.history_file("usuario")
+    sessions.SESSIONS[SID]["user"] = "usuario"
+    path = history.history_file("usuario")
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -1285,7 +1285,7 @@ def test_historico_vazio_e_link_no_topo(client, fake):
     assert 'href="/historico"' in header
     login(client)
     client.get("/review")
-    assert past(client) == [] and not web.history_file("usuario").exists()  # só a prévia não conta
+    assert past(client) == [] and not history.history_file("usuario").exists()  # só a prévia não conta
 
 
 def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
@@ -1293,7 +1293,7 @@ def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
     (link, name, details), = past(client)
     assert (link, name) == ("https://open.spotify.com/playlist/abc", "Mix: Timidez")
     assert re.fullmatch(r"\d\d/\d\d/\d{4} · 2 músicas", details)
-    saved = web.history_file("usuario").read_text(encoding="utf-8")
+    saved = history.history_file("usuario").read_text(encoding="utf-8")
     assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade", "capas", "origem", "faixas"} and "token" not in saved
     # nome e quantidade acompanham a playlist, sem repetir a linha
     post(client, "/rename", mix=mix, name="Forró <b>")
@@ -1306,7 +1306,7 @@ def test_historico_mais_nova_primeiro_e_sobrevive_ao_reinicio(client, fake, monk
     done(client)
     monkeypatch.setattr(spotify, "create_playlist", lambda token, name, uris: ("https://open.spotify.com/playlist/def", 1))
     confirm(client, send(client, text="Cavalo de Pau - Timidez\nSumida"))
-    web.SESSIONS.clear()
+    sessions.SESSIONS.clear()
     assert [(link[-3:], details.split(" · ")[1]) for link, _, details in past(client)] == [
         ("def", "1 música"), ("abc", "2 músicas")]
 
@@ -1324,7 +1324,7 @@ def test_historico_corrompido_abre_vazio_e_continua_guardando(client, fake, cont
     assert past(client) == []
     done(client)
     assert [name for _, name, _ in past(client)] == ["Mix: Timidez"]
-    assert web.history_file("usuario").read_bytes().startswith(content)  # nada do que havia é apagado
+    assert history.history_file("usuario").read_bytes().startswith(content)  # nada do que havia é apagado
 
 
 def test_historico_aproveita_as_linhas_boas(client, fake):
@@ -1334,7 +1334,7 @@ def test_historico_aproveita_as_linhas_boas(client, fake):
 
 
 def test_historico_ilegivel_nao_impede_a_playlist(client, fake, monkeypatch, tmp_path):
-    monkeypatch.setattr(web, "history_file", lambda user: tmp_path)  # é uma pasta
+    monkeypatch.setattr(history, "history_file", lambda user: tmp_path)  # é uma pasta
     assert past(client) == [] and "playlist/abc" in done(client)[0]
 
 
@@ -1364,7 +1364,7 @@ HARD = [Track("Down - Live", ["311"], 100), Track("Só - Remix", [], 100), Track
 
 
 def test_txt_e_relido_pelo_app(client, fake, monkeypatch):
-    monkeypatch.setattr(web, "read_mix", lambda video: HARD)
+    monkeypatch.setattr(youtube, "read_mix", lambda video: HARD)
     login(client)
     text = export(client, "txt", mix_id(client.get("/review").text)).decode()
     again = read_list(text)[1]
@@ -1379,7 +1379,7 @@ def test_txt_e_relido_pelo_app(client, fake, monkeypatch):
 
 def test_csv_aberto_no_excel(client, fake, monkeypatch):
     bad = ['=HYPERLINK("http://x";"y")', "+1", "-1", "@SUM(A1)", "\t=1", "\r=1", " =1", "\uff1d1"]
-    monkeypatch.setattr(web, "read_mix", lambda video: [
+    monkeypatch.setattr(youtube, "read_mix", lambda video: [
         *(Track(cell, [cell], 60) for cell in bad), Track('Coração; "ação"', ["Zé", "Ana"], 0)])
     login(client)
     data = export(client, "csv", mix_id(client.get("/review").text))
@@ -1400,8 +1400,8 @@ def test_baixar_lista_antiga_nao_vale(client, fake, url):
 
 @pytest.mark.parametrize("name", ["Fim\u2028de tarde", "Emoji cortado \ud83d"])
 def test_historico_com_nome_estranho(client, fake, name):
-    web.remember({"name": name, "url": "https://open.spotify.com/playlist/abc", "added": {"u"}}, "usuario")
-    assert [entry["nome"] for entry in web.read_history("usuario")] == [name]
+    history.remember({"name": name, "url": "https://open.spotify.com/playlist/abc", "added": {"u"}}, "usuario")
+    assert [entry["nome"] for entry in history.read_history("usuario")] == [name]
 
 
 def test_busca_de_novo_sem_o_canal(monkeypatch):
@@ -1412,14 +1412,14 @@ def test_busca_de_novo_sem_o_canal(monkeypatch):
         return [Track("RAW", ["Brandão85"], 175, "uri:raw")] if query == "RAW BRANDÃO85" else []
 
     monkeypatch.setattr(spotify, "search", search)
-    result = web.find("token", Track("BRANDÃO85 - RAW", ["30PRAUM"], 175))
+    result = lookup.find("token", Track("BRANDÃO85 - RAW", ["30PRAUM"], 175))
     assert queries[-1] == "RAW BRANDÃO85" and result["status"] == "certa"
 
 
 def restart(monkeypatch):
     """O programa abre de novo: a memória some, o arquivo fica."""
-    monkeypatch.setattr(web, "SEARCHES", SearchCache(web.SEARCHES.path))
-    web.SESSIONS.clear()
+    monkeypatch.setattr(lookup, "SEARCHES", SearchCache(lookup.SEARCHES.path))
+    sessions.SESSIONS.clear()
 
 
 def test_musica_repetida_nao_busca_de_novo(client, fake, monkeypatch):
@@ -1428,7 +1428,7 @@ def test_musica_repetida_nao_busca_de_novo(client, fake, monkeypatch):
     fake.queries.clear()
     assert checked(send(client, text=LINK)) == first
     assert fake.queries == ["Sumida Ninguem", "Sumida"]  # o que não foi achado continua sendo procurado
-    assert "token" not in web.SEARCHES.path.read_text(encoding="utf-8")
+    assert "token" not in lookup.SEARCHES.path.read_text(encoding="utf-8")
 
 
 def test_busca_a_mao_tambem_fica_guardada(client, fake, by_hand, monkeypatch):
@@ -1436,7 +1436,7 @@ def test_busca_a_mao_tambem_fica_guardada(client, fake, by_hand, monkeypatch):
     hand(client, mix_id(client.get("/review").text))
     restart(monkeypatch)
     fake.queries.clear()
-    assert [t.uri for t in web.search("token", "Outro  NOME")] == [t.uri for t in HITS] and not fake.queries
+    assert [t.uri for t in lookup.search("token", "Outro  NOME")] == [t.uri for t in HITS] and not fake.queries
 
 
 def test_erro_no_meio_guarda_o_que_ja_achou(client, fake, monkeypatch):
@@ -1447,11 +1447,11 @@ def test_erro_no_meio_guarda_o_que_ja_achou(client, fake, monkeypatch):
 
     monkeypatch.setattr(spotify, "search", search)
     assert "pausa longa" in send(client, text=LINK)
-    assert SearchCache(web.SEARCHES.path).get("Timidez Cavalo de Pau")
+    assert SearchCache(lookup.SEARCHES.path).get("Timidez Cavalo de Pau")
 
 
 def test_buscas_que_nao_dao_para_gravar_nao_impedem_a_playlist(client, fake, monkeypatch, tmp_path):
-    monkeypatch.setattr(web, "SEARCHES", SearchCache(tmp_path))  # é uma pasta
+    monkeypatch.setattr(lookup, "SEARCHES", SearchCache(tmp_path))  # é uma pasta
     assert "playlist/abc" in done(client)[0]
 
 
@@ -1484,7 +1484,7 @@ def test_musicas_so_entram_em_cena_na_primeira_vez(client, fake):
                                           ("-1", ["Timidez", "Naquela Mesa"])])
 def test_progresso_diz_as_musicas_uma_a_uma(client, fake, since, titles):
     post(client, "/mix", text=LINK)
-    web.SESSIONS[SID]["job"]["progress"] = {"current": 2, "total": 4, "title": "Naquela Mesa"}
+    sessions.SESSIONS[SID]["job"]["progress"] = {"current": 2, "total": 4, "title": "Naquela Mesa"}
     assert client.get(f"/progress?desde={since}").json["titles"] == titles
     assert "titles" not in client.get("/progress").json and "titles" not in client.get("/progress?desde=x").json
 
@@ -1514,8 +1514,8 @@ def test_inicio_nao_escreve_marcacao_na_tela(client):
 
 
 def test_progresso_entrega_so_capas_do_spotify(client, monkeypatch):
-    tracks = [web.Track(name, ["A"], 100) for name in ["um", "dois"]]
-    monkeypatch.setitem(web.SESSIONS[SID], "job", {"tracks": tracks, "progress": {"current": 2, "total": 2, "title": "dois"},
+    tracks = [matching.Track(name, ["A"], 100) for name in ["um", "dois"]]
+    monkeypatch.setitem(sessions.SESSIONS[SID], "job", {"tracks": tracks, "progress": {"current": 2, "total": 2, "title": "dois"},
                                            "covers": ["https://i.scdn.co/image/x", "http://outro/y"]})
     found = client.get("/progress?desde=0").get_json()
     assert found["titles"] == ["um", "dois"] and found["covers"] == ["https://i.scdn.co/image/x", ""]
@@ -1524,21 +1524,21 @@ def test_progresso_entrega_so_capas_do_spotify(client, monkeypatch):
 def test_colar_o_mesmo_mix_adiciona_so_as_novas(client, fake):
     html, mix = done(client)  # duas certas entram
     first = list(fake.created)
-    web.SESSIONS.clear()  # como depois de reiniciar o app
+    sessions.SESSIONS.clear()  # como depois de reiniciar o app
     review = send(client, text=LINK)
     link = "https://open.spotify.com/playlist/abc"
     assert f'name="destino" value="{link}"' in review and "Já está na playlist" in review
-    again = post(client, "/create", mix=mix_id(review), certa=["0", "1"], destino=link)
+    post(client, "/create", mix=mix_id(review), certa=["0", "1"], destino=link)
     assert "Nada de novo" in client.get("/review").text and fake.created == first
     post(client, "/create", mix=mix_id(review), certa=["0"], escolha1="0", destino=link)
     assert fake.created == first and len(past(client)) == 1
-    saved = web.read_history("usuario")[0]
+    saved = history.read_history("usuario")[0]
     assert saved["quantidade"] == len(saved["faixas"]) == 3
 
 
 def other_browser():
     client = new_client()
-    client.set_cookie(web.COOKIE, "o" * 43, domain="127.0.0.1")
+    client.set_cookie(sessions.COOKIE, "o" * 43, domain="127.0.0.1")
     return client
 
 
@@ -1563,12 +1563,12 @@ def test_outra_conta_no_mesmo_navegador_nao_ve_o_historico(client, fake, monkeyp
 
 def test_login_troca_o_cookie(client, fake, monkeypatch):
     ids = iter(["a" * 43, "b" * 43])
-    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    monkeypatch.setattr(sessions, "new_sid", lambda: next(ids))
     client.get("/")
-    planted = client.get_cookie(web.COOKIE, domain="127.0.0.1").value
-    with client.application.test_request_context(headers={"Cookie": f"{web.COOKIE}={planted}"}):
-        web.renew_session()
-        assert web.sid() != planted
+    planted = client.get_cookie(sessions.COOKIE, domain="127.0.0.1").value
+    with client.application.test_request_context(headers={"Cookie": f"{sessions.COOKIE}={planted}"}):
+        sessions.renew_session()
+        assert sessions.sid() != planted
 
 
 def test_sem_saber_a_conta_ainda_cria_a_playlist(client, fake, monkeypatch):
@@ -1594,18 +1594,18 @@ def test_cabecalhos_de_protecao_e_todo_script_marcado(client, fake):
 
 def test_visitas_anonimas_em_massa_nao_apagam_quem_esta_usando(client, fake, monkeypatch):
     done(client)
-    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    monkeypatch.setattr(sessions, "MAX_SESSIONS", 3)
     ids = iter(f"{n:043}" for n in range(10))
-    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    monkeypatch.setattr(sessions, "new_sid", lambda: next(ids))
     for _ in range(10):
         new_client().get("/")
-    assert len(web.SESSIONS) == 3 and "job" in web.SESSIONS[SID]
+    assert len(sessions.SESSIONS) == 3 and "job" in sessions.SESSIONS[SID]
 
 
 def test_muitos_envios_seguidos_sao_freados_e_depois_liberados(client, fake, monkeypatch):
-    monkeypatch.setattr(web, "MAX_POSTS", 3)
+    monkeypatch.setattr(security, "MAX_POSTS", 3)
     clock = [1000.0]
-    monkeypatch.setattr(web.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(security.time, "monotonic", lambda: clock[0])
     codes = [client.post("/mix", data={"csrf": "errado"}).status_code for _ in range(5)]
     assert codes == [400] * 5  # envio forjado (de outro site) é recusado sem gastar o limite de ninguém
     assert [post(client, "/logout").status_code for _ in range(5)] == [302, 302, 302, 429, 429]
@@ -1619,24 +1619,24 @@ def test_capa_enorme_nao_fica_guardada_na_memoria(client, fake):
     send(client, text=LINK)
     client.get("/review", follow_redirects=True)
     huge = (io.BytesIO(b"\xff\xd8\xff" + b"0" * 2_000_000), "foto.jpg")
-    post(client, "/create", cover=huge, mix=web.SESSIONS[SID]["job"]["id"])
-    assert len(web.SESSIONS[SID]["job"]["cover"]) == spotify.MAX_COVER + 1
+    post(client, "/create", cover=huge, mix=sessions.SESSIONS[SID]["job"]["id"])
+    assert len(sessions.SESSIONS[SID]["job"]["cover"]) == spotify.MAX_COVER + 1
 
 
 def test_recarregar_a_conferencia_varias_vezes_busca_uma_vez_so(client, fake, monkeypatch):
     login(client)
-    searches, real = [], web.find_all
+    searches, real = [], lookup.find_all
 
     def slow(token, job):
         searches.append(1)
         time.sleep(.3)
         return real(token, job)
 
-    monkeypatch.setattr(web, "find_all", slow)
+    monkeypatch.setattr(lookup, "find_all", slow)
 
     def reload():
         other = new_client()
-        other.set_cookie(web.COOKIE, SID, domain="127.0.0.1")
+        other.set_cookie(sessions.COOKIE, SID, domain="127.0.0.1")
         other.get("/review?buscar=1")
 
     threads = [threading.Thread(target=reload) for _ in range(5)]
@@ -1649,66 +1649,66 @@ def test_recarregar_a_conferencia_varias_vezes_busca_uma_vez_so(client, fake, mo
 
 def test_volta_falsa_do_login_nao_cancela_o_login_em_andamento(client, fake):
     post(client, "/mix", text=LINK)
-    state = web.SESSIONS[SID]["oauth_state"]
+    state = sessions.SESSIONS[SID]["oauth_state"]
     client.get("/callback?error=x")
     client.get("/callback?code=c&state=errado")
-    assert web.SESSIONS[SID]["oauth_state"] == state
+    assert sessions.SESSIONS[SID]["oauth_state"] == state
 
 
 def test_formula_depois_de_virgula_tambem_e_neutralizada():
-    assert web.cell("x,=1+1, @y") == "x,'=1+1, '@y"
-    assert web.cell("=1+1") == "'=1+1"
-    assert web.cell("Ontem, hoje e amanhã") == "Ontem, hoje e amanhã"
+    assert downloads.cell("x,=1+1, @y") == "x,'=1+1, '@y"
+    assert downloads.cell("=1+1") == "'=1+1"
+    assert downloads.cell("Ontem, hoje e amanhã") == "Ontem, hoje e amanhã"
 
 
 def test_cheio_saem_primeiro_as_sessoes_anonimas(client, fake, monkeypatch):
     done(client)
-    web.SESSIONS[SID].pop("job")  # entrou e não tem nada em andamento
-    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    sessions.SESSIONS[SID].pop("job")  # entrou e não tem nada em andamento
+    monkeypatch.setattr(sessions, "MAX_SESSIONS", 3)
     ids = iter(f"{n:043}" for n in range(10))
-    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
+    monkeypatch.setattr(sessions, "new_sid", lambda: next(ids))
     for _ in range(10):
         visitor = new_client()
-        web.SESSIONS.setdefault(f"anonimo{_}", {"job": {}})  # anônimo que colou uma lista
+        sessions.SESSIONS.setdefault(f"anonimo{_}", {"job": {}})  # anônimo que colou uma lista
         visitor.get("/")
-    assert SID in web.SESSIONS
+    assert SID in sessions.SESSIONS
 
 
 def test_enxurrada_de_um_endereco_nao_apaga_a_conferencia_de_quem_nao_entrou(client, monkeypatch):
-    monkeypatch.setattr(web, "MAX_SESSIONS", 3)
+    monkeypatch.setattr(sessions, "MAX_SESSIONS", 3)
     ids = iter(f"{n:043}" for n in range(10))
-    monkeypatch.setattr(web, "new_sid", lambda: next(ids))
-    client.set_cookie(web.COOKIE, SID, domain="127.0.0.1")
+    monkeypatch.setattr(sessions, "new_sid", lambda: next(ids))
+    client.set_cookie(sessions.COOKIE, SID, domain="127.0.0.1")
     assert post(client, "/mix", text="A - um\nB - dois").status_code == 302
     for _ in range(6):
         visitor = new_client()
         visitor.environ_base["REMOTE_ADDR"] = "10.0.0.9"
         visitor.get("/")
-        value = visitor.get_cookie(web.COOKIE, domain="127.0.0.1").value
-        visitor.post("/mix", data={"csrf": web.csrf_for(value), "text": "C - tres\nD - quatro"})
-    assert "job" in web.SESSIONS.get(SID, {})
+        value = visitor.get_cookie(sessions.COOKIE, domain="127.0.0.1").value
+        visitor.post("/mix", data={"csrf": sessions.csrf_for(value), "text": "C - tres\nD - quatro"})
+    assert "job" in sessions.SESSIONS.get(SID, {})
 
 
 @pytest.mark.parametrize("title", ['x,"=cmd', 'x, " =1', 'x;"@y', '"=1+1'])
 def test_formula_escondida_atras_de_aspas(title):
-    for cell in re.split("[,;]", web.cell(title)):
+    for cell in re.split("[,;]", downloads.cell(title)):
         assert not cell.strip().strip('"').strip().startswith(("=", "@"))
 
 
 def test_dois_cookies_com_o_mesmo_nome_nao_valem(client, fake):
     login(client)
-    cookie = f"{web.COOKIE}={'a' * 43}; {web.COOKIE}={SID}"
+    cookie = f"{sessions.COOKIE}={'a' * 43}; {sessions.COOKIE}={SID}"
     with web.app.test_request_context(headers={"Cookie": cookie}):
-        web.sid()
-        assert web.g.new_cookie  # nenhum dos dois foi aceito
+        sessions.sid()
+        assert sessions.g.new_cookie  # nenhum dos dois foi aceito
 
 
 def test_conta_conectada_aparece_na_conferencia(client, fake):
     login(client)
     html = client.get("/review").text
     assert "Vai para a conta <strong>Ana &lt;b&gt;</strong>" in html
-    web.SESSIONS.clear()  # depois de reiniciar, o nome vem do login salvo
-    client.set_cookie(web.COOKIE, client.get_cookie(web.COOKIE, domain="127.0.0.1").value, domain="127.0.0.1")
+    sessions.SESSIONS.clear()  # depois de reiniciar, o nome vem do login salvo
+    client.set_cookie(sessions.COOKIE, client.get_cookie(sessions.COOKIE, domain="127.0.0.1").value, domain="127.0.0.1")
     assert "Ana &lt;b&gt;" in client.get("/").text
 
 
@@ -1723,28 +1723,28 @@ def test_lista_enorme_vira_so_as_primeiras():
 
 
 def test_link_gigante_nao_vai_para_o_urlparse(monkeypatch):
-    monkeypatch.setattr("youtube.urlparse", lambda url: pytest.fail("não deveria ler"))
+    monkeypatch.setattr("mixponte.youtube.urlparse", lambda url: pytest.fail("não deveria ler"))
     assert youtube.query("youtube.com/?v=" + "a" * 3000) == {}
 
 
 def test_publicado_o_envio_sem_token_tambem_conta(client, monkeypatch):
-    monkeypatch.setattr(web, "PUBLIC", "https://ponte.example")
-    monkeypatch.setattr(web, "MAX_POSTS", 1)
-    web.POSTS.clear()
+    monkeypatch.setattr(config, "PUBLIC", "https://ponte.example")
+    monkeypatch.setattr(security, "MAX_POSTS", 1)
+    security.POSTS.clear()
     codes = [client.post("/mix", base_url=BASE).status_code for _ in range(2)]
     assert codes == [400, 429]
 
 
 def test_volta_do_login_entra_no_limite(client, monkeypatch):
-    monkeypatch.setattr(web, "MAX_POSTS", 1)
-    web.POSTS.clear()
+    monkeypatch.setattr(security, "MAX_POSTS", 1)
+    security.POSTS.clear()
     codes = [client.get("/callback", base_url=BASE).status_code for _ in range(2)]
     assert codes[1] == 429
 
 
 def test_ipv6_conta_o_bloco_inteiro(client, monkeypatch):
-    monkeypatch.setattr(web, "MAX_POSTS", 1)
-    web.POSTS.clear()
+    monkeypatch.setattr(security, "MAX_POSTS", 1)
+    security.POSTS.clear()
     codes = [client.get("/callback", base_url=BASE, environ_base={"REMOTE_ADDR": f"2001:db8::{n}"}).status_code
              for n in (1, 2)]
     assert codes[1] == 429
@@ -1763,18 +1763,18 @@ def test_sessao_guarda_so_os_campos_usados():
 
 
 def test_historico_tem_uma_linha_por_playlist_e_um_limite(tmp_path, monkeypatch):
-    monkeypatch.setattr(web, "DATA_DIR", tmp_path / ".contas")
-    monkeypatch.setattr(web, "MAX_PLAYLISTS", 3)
+    monkeypatch.setattr(storage, "DATA_DIR", tmp_path / ".contas")
+    monkeypatch.setattr(history, "MAX_PLAYLISTS", 3)
     link = "https://open.spotify.com/playlist/"
     for number in [1, 1, 1, 2, 3, 4]:
-        web.remember({"name": f"n{number}", "url": link + str(number), "added": []}, "usuario")
-    assert len(web.history_file("usuario").read_text(encoding="utf-8").splitlines()) == 3
-    assert [entry["nome"] for entry in web.read_history("usuario")] == ["n4", "n3", "n2"]
+        history.remember({"name": f"n{number}", "url": link + str(number), "added": []}, "usuario")
+    assert len(history.history_file("usuario").read_text(encoding="utf-8").splitlines()) == 3
+    assert [entry["nome"] for entry in history.read_history("usuario")] == ["n4", "n3", "n2"]
 
 
 def test_busca_em_andamento_nao_segura_o_pedido(client, fake):
     login(client)
-    web.SESSIONS[SID]["job"]["searching"] = busy = threading.Lock()
+    sessions.SESSIONS[SID]["job"]["searching"] = busy = threading.Lock()
     busy.acquire()
     response = client.get("/review?buscar=1")
     assert response.headers["Refresh"] == "3" and "location.replace" not in response.text and fake.queries == []
@@ -1820,16 +1820,16 @@ def mensagens(source):
 
 
 def test_toda_frase_tem_traducao():
-    root = Path(web.__file__).parent
+    root = ROOT
     texts = set()
-    for name in ("app.py", "matching.py", "youtube.py", "spotify.py"):
+    for name in [p.relative_to(ROOT) for p in (ROOT / "mixponte").glob("*.py") if p.name != "i18n.py"]:
         texts.update(mensagens(root / name))
-    for template in root.glob("templates/*.html"):
+    for template in root.glob("mixponte/templates/**/*.html"):
         for call in re.findall(r'\bt\(((?:"[^"]*"|[^()"]|\([^()]*\))*)', template.read_text(encoding="utf-8")):
             texts.update(re.findall(r'"([^"]*)"', call))  # inclui os dois lados de um "a if x else b"
-    texts |= {web.NO_CLIENT_ID, web.CHECK, web.UNEXPECTED, web.CREATING, web.EXPIRED, web.PICK_ONE, *web.ERRORS.values(),
+    texts |= {config.NO_CLIENT_ID, playlists.CHECK, playlists.UNEXPECTED, web.CREATING, web.EXPIRED, web.PICK_ONE, *web.ERRORS.values(),
               spotify.UNEXPECTED, youtube.NO_PLAYLIST, "No mix", "Na playlist", "Na lista"}
-    assert len(texts - {""}) > 120 and not sorted(texts - set(idioma.EN) - {""})
+    assert len(texts - {""}) > 120 and not sorted(texts - set(i18n.EN) - {""})
 
 
 def test_telas_em_ingles_sem_sobra_em_portugues(client, fake):
@@ -1853,7 +1853,7 @@ def test_sem_preferencia_ou_em_portugues_fica_em_portugues(client):
 
 def test_erro_durante_a_busca_sai_no_idioma_do_navegador(client, fake, monkeypatch):
     def search(token, query):  # como spotify._call: a frase é montada na hora, dentro da busca em paralelo
-        raise spotify.SpotifyError(web.t("O Spotify respondeu com erro {status}.", status=500), 500)
+        raise spotify.SpotifyError(i18n.t("O Spotify respondeu com erro {status}.", status=500), 500)
 
     client.environ_base["HTTP_ACCEPT_LANGUAGE"] = ENGLISH["Accept-Language"]
     login(client)

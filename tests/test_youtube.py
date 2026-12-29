@@ -1,7 +1,7 @@
 import pytest
 
-from matching import Track
-from youtube import find_song, personal, playlist_id, read_mix, read_playlist, video_id
+from mixponte.matching import Track
+from mixponte.youtube import find_song, personal, playlist_id, read_mix, read_playlist, video_id
 
 
 def test_links_validos():

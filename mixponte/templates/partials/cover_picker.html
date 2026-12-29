@@ -1,5 +1,7 @@
 {# A própria capa é o botão de trocar; sem JavaScript fica o campo de arquivo comum. #}
-{% macro art(src, tiles=[]) %}
+{% macro art(src, images=()) %}
+{# sem capa própria, quatro álbuns diferentes viram o mosaico #}
+{% set tiles = images | select | unique(case_sensitive=true) | list %}
 <div class="art">
   <img class="cover" src="{{ src or 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }}" alt="{{ t("Capa da playlist" if src else "Sem capa") }}" width="360" height="360" decoding="async">
   {% if not src and tiles | length >= 4 %}<div class="mosaic" aria-hidden="true">{% for tile in tiles[:4] %}<img src="{{ tile }}" alt="" style="--i:{{ loop.index0 }}">{% endfor %}</div>{% endif %}

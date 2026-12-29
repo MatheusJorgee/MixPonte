@@ -1,7 +1,6 @@
-{% from "icons.html" import icon %}
-{% from "covers.html" import arts %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/drawings.html" import drawing %}
 {# Três passos, sem caixas: o disco é a ilustração. Músicas de exemplo, marcadas como tal; só o botão é clicável. #}
-{% set sleeves = [] %}{% for item in arts.split("<figure>")[1:] %}{% set _ = sleeves.append(item.split("<figcaption>")[0]) %}{% endfor %}
 <section class="how-steps" aria-labelledby="how">
 <h2 id="how" class="how">{{ t("São três passos.") }}<br><span>{{ t("Nada é criado sem você ver.") }}</span></h2>
 
@@ -20,8 +19,8 @@
     <span class="sum"><strong>47</strong> {{ t("de") }} 50 · {{ t("quase tudo") }}</span>
     <span class="which">{{ t("Qual Evidências?") }}</span>
     <span class="pair">
-      <span class="side">{{ sleeves[5] }}<em>{{ t("Estúdio") }}</em></span>
-      <span class="side">{{ sleeves[1] }}<em>{{ t("Ao vivo") }}</em></span>
+      <span class="side">{{ drawing(5) }}<em>{{ t("Estúdio") }}</em></span>
+      <span class="side">{{ drawing(1) }}<em>{{ t("Ao vivo") }}</em></span>
     </span>
     <span class="left">{{ icon("search") }}{{ t("3 não achadas") }}</span>
   </figure>
@@ -31,7 +30,7 @@
   <div class="tell"><b>3</b><h3>{{ t("Ouça") }}</h3>
     <p>{{ t("A playlist aparece no seu Spotify, e só você vê.") }}</p></div>
   <figure class="scene final" aria-hidden="true">
-    <span class="record"><span class="lp">{{ sleeves[3] }}</span><span class="jacket">{{ sleeves[0] }}{{ sleeves[1] }}{{ sleeves[6] }}{{ sleeves[3] }}</span></span>
+    <span class="record"><span class="lp">{{ drawing(3) }}</span><span class="jacket">{{ drawing(0) }}{{ drawing(1) }}{{ drawing(6) }}{{ drawing(3) }}</span></span>
     <span class="title-of">{{ t("Forró de sexta") }}<small>{{ t("Exemplo · privada · 47 músicas") }}</small></span>
   </figure>
 </div>

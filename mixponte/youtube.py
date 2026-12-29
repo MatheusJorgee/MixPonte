@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlparse
 
 from ytmusicapi import YTMusic
 
-from matching import LIMIT, Track
-from idioma import t
+from .matching import LIMIT, Track
+from .i18n import t
 
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 VIDEO = r"(?a:[\w-]{11})"  # id de vídeo; (?a:) porque \w também aceita letras com acento

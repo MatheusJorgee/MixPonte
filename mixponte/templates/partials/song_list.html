@@ -1,4 +1,4 @@
-{% from "icons.html" import icon %}
+{% from "partials/icons.html" import icon %}
 {% macro verdict(got, total) -%}
 {{ t("todas" if got == total else "quase tudo" if got * 5 >= total * 4 else "mais da metade" if got * 2 >= total else "poucas" if got else "nenhuma") }}
 {%- endmacro %}
@@ -107,4 +107,10 @@ addEventListener("pageshow", event => {
   {% endfor %}
   </ul>
   {% endif %}
+{% endmacro %}
+
+{# de onde veio a lista, quando a pessoa precisa saber #}
+{% macro source_notes(note, personal) %}
+{% if note %}<p>{{ t(note) }}</p>{% endif %}
+{% if personal %}<p>{{ t("Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.") }}</p>{% endif %}
 {% endmacro %}

@@ -13,8 +13,8 @@ from urllib.parse import urlencode
 import requests
 from cryptography.fernet import Fernet, InvalidToken
 
-from matching import Track
-from idioma import t
+from .matching import Track
+from .i18n import t
 
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"

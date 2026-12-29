@@ -1,7 +1,7 @@
-{% extends "base.html" %}
-{% from "chat.html" import me, mark %}
+{% extends "layout.html" %}
+{% from "partials/bubbles.html" import me, mark %}
 {% block layout %}hero{% endblock %}
-{% block covers %}{% include "covers.html" %}{% endblock %}
+{% block covers %}{% include "partials/floating_covers.html" %}{% endblock %}
 {% block main %}
 <div id="home">
 <h1>{{ t("Sua lista do YouTube no Spotify") }}</h1>
@@ -112,7 +112,7 @@
 {% endblock %}
 {% block after %}
 <div class="more">
-{% include "story.html" %}
+{% include "partials/how_it_works.html" %}
 {% if not public %}<footer>{{ t("Por enquanto o MixPonte funciona só neste computador.") }}</footer>{% endif %}
 </div>
 <input type="checkbox" id="still" aria-label="{{ t("Pausar animações") }}" title="{{ t("Pausar animações") }}" autocomplete="off">

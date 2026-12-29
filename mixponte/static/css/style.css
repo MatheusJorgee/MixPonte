@@ -1,14 +1,6 @@
-<!doctype html>
-<html lang="{{ "en" if english() else "pt-BR" }}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0d0d0f">
-<title>{% block title %}{{ t("Músicas para playlist") }}{% endblock %} · MixPonte</title>
-<style>
 /* Outfit (SIL OFL, licença em static/fonts/OFL.txt), servida daqui: nada sai para o Google */
-@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(/static/fonts/outfit-latin-ext.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(/static/fonts/outfit-latin.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(../fonts/outfit-latin-ext.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Outfit"; font-weight:300 800; font-display:swap; src:url(../fonts/outfit-latin.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 :root { --paper:#0d0d0f; --card:#18181b; --raise:#2a2a2f; --ink:#f5f5f4; --soft:#d6d6d1; --field:#7d7d80; --accent:#d4f56a; --dark:#14170a; --warn:#f4c04e; --out:cubic-bezier(.2,.8,.2,1); --display:"Outfit","Segoe UI",system-ui,sans-serif; color-scheme:dark; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -408,71 +400,3 @@ body:has(#still:checked) .float::before { animation-play-state:paused; }
   .brand .mark { width:1.5rem; }
   .top { gap:0; }
 }
-</style>
-{% block head %}{% endblock %}
-</head>
-{% from "chat.html" import mark %}
-{% from "icons.html" import icon %}
-<body>
-<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-{% block covers %}{% endblock %}
-<a class="skip" href="#main">{{ t("Pular para o conteúdo") }}</a>
-<header><a class="brand" href="/" translate="no">{{ mark() }}MixPonte</a>
-<nav class="top" aria-label="{{ t("Principal") }}">
-<a href="/"{% if request.path == "/" %} aria-current="page"{% endif %}>{{ icon("home") }}<span>{{ t("Início") }}</span></a>
-<a href="/historico"{% if request.path == "/historico" %} aria-current="page"{% endif %}>{{ icon("library") }}<span>{{ t("Minhas playlists") }}</span></a>
-{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet" title="{{ t("Sair ou trocar de conta") }}">{{ icon("out") }}<span>{{ t("Sair ou trocar de conta") }}</span></button></form>{% endif %}</nav>
-</header>
-<main id="main" class="{% block layout %}{% endblock %}">
-{% if account %}<p class="who">{{ t("Spotify conectado:") }} <strong>{{ account }}</strong></p>{% endif %}
-{% block notice %}{% if notice %}<p class="notice" role="alert">{{ t(notice) }}</p>{% endif %}{% endblock %}
-{% block main %}{% endblock %}
-</main>
-{% block after %}{% endblock %}
-<script nonce="{{ nonce() }}">
-// nome da playlist: cresce onde o CSS field-sizing não existe, e Enter não pula linha
-(() => {
-  const title = document.querySelector(".name textarea");
-  if (!title) return;
-  function grow() {
-    if (CSS.supports("field-sizing", "content")) return;
-    title.style.height = "auto";
-    title.style.height = `${title.scrollHeight + 4}px`;
-  }
-  title.addEventListener("input", grow);
-  title.addEventListener("keydown", event => {
-    if (event.key !== "Enter" || event.isComposing) return;
-    event.preventDefault();
-    if (title.form.matches(".name")) title.form.requestSubmit();
-  });
-  grow();
-})();
-// a capa (ou as capas) da playlist pinta o fundo e vira o selo do disco; sem capa, fica o céu de sempre
-(() => {
-  const art = document.querySelector(".art"), cover = art?.querySelector(".cover");
-  const image = src => Object.assign(document.createElement("img"), { src, alt: "" });
-  function paint() {
-    const real = cover && !/^data:[a-z]+\/gif/.test(cover.src) // o gif é o "sem capa";
-    const from = real ? [cover] : document.querySelectorAll(art ? ".art .mosaic img" : ".shelf .tile img");
-    const sources = [...from].slice(0, 4).map(img => img.src);
-    document.querySelectorAll(".aura, .vinyl").forEach(old => old.remove());
-    if (!sources.length) return;
-    const aura = document.createElement("div"), colors = document.createElement("div");
-    aura.className = "aura";
-    aura.setAttribute("aria-hidden", "true");
-    colors.append(...sources.map(image));
-    aura.append(colors);
-    document.body.prepend(aura);
-    if (!art) return;
-    const disc = document.createElement("span");
-    disc.className = "vinyl";
-    disc.setAttribute("aria-hidden", "true");
-    disc.append(image(sources[0]));
-    art.append(disc);
-  }
-  paint();
-  cover?.addEventListener("load", () => { if (cover.src.startsWith("blob:")) paint(); }); // foto trocada
-})();
-</script>
-</body>
-</html>

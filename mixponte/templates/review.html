@@ -1,7 +1,7 @@
-{% extends "base.html" %}
-{% from "song.html" import certain, doubtful, missing, hand_script, downloads, verdict with context %}
-{% from "cover.html" import art, script %}
-{% from "chat.html" import me, mark %}
+{% extends "layout.html" %}
+{% from "partials/song_list.html" import certain, doubtful, missing, hand_script, downloads, source_notes, verdict with context %}
+{% from "partials/cover_picker.html" import art, script %}
+{% from "partials/bubbles.html" import me, mark %}
 {% block title %}{{ t("Prévia") }}{% endblock %}
 {% block main %}
 {{ me(said) }}
@@ -19,16 +19,14 @@
   <input type="hidden" name="mix" value="{{ mix }}">
 
   <div class="head lonely">
-    {% set tiles = [] %}{% for number, r in groups.certa %}{% set image = r.candidates[0].image %}{% if image and image not in tiles %}{% set _ = tiles.append(image) %}{% endif %}{% endfor %}
-    <div class="art-cell">{{ art(cover, tiles) }}</div>
+    <div class="art-cell">{{ art(cover, groups.certa | map(attribute="1.candidates.0.image")) }}</div>
     <div class="name">
       <label class="sr" for="name">{{ t("Nome da playlist") }}</label>
       <textarea id="name" name="name" rows="1" placeholder="{{ default_name }}" maxlength="100">{{ name }}</textarea>
     </div>
   </div>
 
-  {% if note %}<p>{{ t(note) }}</p>{% endif %}
-  {% if personal %}<p>{{ t("Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.") }}</p>{% endif %}
+  {{ source_notes(note, personal) }}
 
   {% if groups.conferir %}
   <h2>{{ t("Conferir") }} ({{ groups.conferir | length }})</h2>

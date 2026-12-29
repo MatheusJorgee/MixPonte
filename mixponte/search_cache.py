@@ -6,7 +6,7 @@ import time
 from dataclasses import astuple
 from pathlib import Path
 
-from matching import Track
+from .matching import Track
 
 MAX_AGE = 7 * 24 * 3600  # segundos; depois disso o Spotify pode ter mudado
 MAX_ENTRIES = 1000  # perguntas guardadas (perto de 2 MB)

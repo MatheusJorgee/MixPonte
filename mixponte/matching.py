@@ -3,7 +3,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
-from idioma import t
+from .i18n import t
 
 
 @dataclass

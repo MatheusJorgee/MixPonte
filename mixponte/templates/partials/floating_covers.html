@@ -1,0 +1,26 @@
+{% from "partials/drawings.html" import sleeve %}
+{# as quatro primeiras já vêm no lugar, para nada surgir depois de a página abrir; as outras esperam a vez #}
+<div class="covers" aria-hidden="true">
+{%- for number in range(4) %}
+<div class="float"><div class="frame">{{ sleeve(number) }}</div></div>
+{%- endfor %}
+</div>
+<template id="waiting">{% for number in range(4, 8) %}{{ sleeve(number) }}{% endfor %}</template>
+<script nonce="{{ nonce() }}">
+(() => {
+  const frames = [...document.querySelectorAll(".covers .frame")];
+  const waiting = [...document.getElementById("waiting").content.children];
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let turn = 0;
+  // a capa que está esperando surge por cima da atual, que volta para o fim da fila
+  setInterval(() => {
+    if (document.hidden || calm.matches || document.getElementById("still")?.checked) return;
+    const frame = frames[turn++ % frames.length], old = frame.lastElementChild, fresh = waiting.shift();
+    frame.append(fresh);
+    fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400, easing: "ease-in-out" }).onfinish = () => {
+      old.remove();
+      waiting.push(old);
+    };
+  }, 5000);
+})();
+</script>

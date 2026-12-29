@@ -3,9 +3,9 @@ import threading
 
 import pytest
 
-import buscas
-from buscas import SearchCache
-from matching import Track
+from mixponte import search_cache
+from mixponte.search_cache import SearchCache
+from mixponte.matching import Track
 
 HIT = [Track("Timidez", ["Cavalo de Pau"], 192, "uri:timidez", "https://i/a.jpg")]
 
@@ -40,9 +40,9 @@ def test_vazio_nao_e_guardado(path):
 
 def test_vence_depois_de_alguns_dias(path, monkeypatch):
     now = [1_000_000]
-    monkeypatch.setattr(buscas.time, "time", lambda: now[0])
+    monkeypatch.setattr(search_cache.time, "time", lambda: now[0])
     cache = stored(path)
-    now[0] += buscas.MAX_AGE - 1
+    now[0] += search_cache.MAX_AGE - 1
     assert cache.get("Timidez") and SearchCache(path).get("Timidez")
     now[0] += 1
     assert cache.get("Timidez") is None and SearchCache(path).get("Timidez") is None
@@ -51,7 +51,7 @@ def test_vence_depois_de_alguns_dias(path, monkeypatch):
 
 
 def test_tamanho_limitado_descarta_as_mais_antigas(path, monkeypatch):
-    monkeypatch.setattr(buscas, "MAX_ENTRIES", 3)
+    monkeypatch.setattr(search_cache, "MAX_ENTRIES", 3)
     cache = SearchCache(path)
     for number in [0, 1, 2, 0, 3]:  # a 0 foi renovada
         cache.put(str(number), HIT)
@@ -69,7 +69,7 @@ GOOD = [9e99, [["Boa", ["A"], 1, "uri:a", ""]]]
             None, 5, "abc", [], [None], [[]], [[1, ["A"], 1, "u", ""]], [["B", "A", 1, "u", ""]], [["B", [1], 1, "u", ""]],
             [["B", ["A"], "1", "u", ""]], [["B", ["A"], 1, None, ""]], [["B", ["A"], 1, "u", None]]])])])
 def test_arquivo_estragado_vale_como_vazio_e_volta_a_guardar(path, monkeypatch, content):
-    monkeypatch.setattr(buscas.time, "time", lambda: 1e9)
+    monkeypatch.setattr(search_cache.time, "time", lambda: 1e9)
     path.write_bytes(content)
     assert SearchCache(path).get("Timidez") is None
     stored(path)
@@ -77,7 +77,7 @@ def test_arquivo_estragado_vale_como_vazio_e_volta_a_guardar(path, monkeypatch, 
 
 
 def test_uso_ao_mesmo_tempo(path, monkeypatch):
-    monkeypatch.setattr(buscas, "MAX_ENTRIES", 20)
+    monkeypatch.setattr(search_cache, "MAX_ENTRIES", 20)
     cache, errors = SearchCache(path), []
 
     def work(name):

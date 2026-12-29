@@ -7,7 +7,7 @@
 
 Paste a YouTube mix, a playlist, a list of songs or a song name. MixPonte searches Spotify, shows what it found, and creates a private playlist only after you confirm. The name is provisional.
 
-![MixPonte home screen](docs/images/en/inicio.png)
+![MixPonte home screen](docs/images/en/home.png)
 
 > [!IMPORTANT]
 > **The app cannot be opened to the public yet.** Under Spotify's rules, only the owner and 5 more registered accounts can sign in. I am looking for ways to lift that limit ([details](#the-barrier-the-5-account-limit)).
@@ -21,7 +21,7 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 
 ## Features
 
-![Review screen before the playlist is created](docs/images/en/conferencia.png)
+![Review screen before the playlist is created](docs/images/en/review.png)
 
 - **One field.** The app tells apart a mix link, a video link, a playlist, a list or a song name.
 - **Nothing is created before you see it.** Songs are split into matched, to be checked and not found.
@@ -32,7 +32,7 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 - **Download the original list** as `.txt` or `.csv`.
 - **Phone and desktop.**
 
-![MixPonte on a phone](docs/images/en/celular.png)
+![MixPonte on a phone](docs/images/en/phone.png)
 
 > Screenshots use made-up songs and covers. The interface follows the browser language: Portuguese or English.
 

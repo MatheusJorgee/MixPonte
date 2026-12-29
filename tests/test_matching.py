@@ -1,6 +1,6 @@
 import pytest
 
-from matching import Track as T, clean, classify, near, read_list, write_list
+from mixponte.matching import Track as T, clean, classify, near, read_list, write_list
 
 def status(src, cand): return classify(src, [cand])[0]
 

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="{{ "en" if english() else "pt-BR" }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<title>{% block title %}{{ t("Músicas para playlist") }}{% endblock %} · MixPonte</title>
+<link rel="stylesheet" href="/static/css/style.css">
+{% block head %}{% endblock %}
+</head>
+{% from "partials/bubbles.html" import mark %}
+{% from "partials/icons.html" import icon %}
+<body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+{% block covers %}{% endblock %}
+<a class="skip" href="#main">{{ t("Pular para o conteúdo") }}</a>
+<header><a class="brand" href="/" translate="no">{{ mark() }}MixPonte</a>
+<nav class="top" aria-label="{{ t("Principal") }}">
+<a href="/"{% if request.path == "/" %} aria-current="page"{% endif %}>{{ icon("home") }}<span>{{ t("Início") }}</span></a>
+<a href="/historico"{% if request.path == "/historico" %} aria-current="page"{% endif %}>{{ icon("library") }}<span>{{ t("Minhas playlists") }}</span></a>
+{% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet" title="{{ t("Sair ou trocar de conta") }}">{{ icon("out") }}<span>{{ t("Sair ou trocar de conta") }}</span></button></form>{% endif %}</nav>
+</header>
+<main id="main" class="{% block layout %}{% endblock %}">
+{% if account %}<p class="who">{{ t("Spotify conectado:") }} <strong>{{ account }}</strong></p>{% endif %}
+{% block notice %}{% if notice %}<p class="notice" role="alert">{{ t(notice) }}</p>{% endif %}{% endblock %}
+{% block main %}{% endblock %}
+</main>
+{% block after %}{% endblock %}
+<script nonce="{{ nonce() }}">
+// nome da playlist: cresce onde o CSS field-sizing não existe, e Enter não pula linha
+(() => {
+  const title = document.querySelector(".name textarea");
+  if (!title) return;
+  function grow() {
+    if (CSS.supports("field-sizing", "content")) return;
+    title.style.height = "auto";
+    title.style.height = `${title.scrollHeight + 4}px`;
+  }
+  title.addEventListener("input", grow);
+  title.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    if (title.form.matches(".name")) title.form.requestSubmit();
+  });
+  grow();
+})();
+// a capa (ou as capas) da playlist pinta o fundo e vira o selo do disco; sem capa, fica o céu de sempre
+(() => {
+  const art = document.querySelector(".art"), cover = art?.querySelector(".cover");
+  const image = src => Object.assign(document.createElement("img"), { src, alt: "" });
+  function paint() {
+    const real = cover && !/^data:[a-z]+\/gif/.test(cover.src) // o gif é o "sem capa";
+    const from = real ? [cover] : document.querySelectorAll(art ? ".art .mosaic img" : ".shelf .tile img");
+    const sources = [...from].slice(0, 4).map(img => img.src);
+    document.querySelectorAll(".aura, .vinyl").forEach(old => old.remove());
+    if (!sources.length) return;
+    const aura = document.createElement("div"), colors = document.createElement("div");
+    aura.className = "aura";
+    aura.setAttribute("aria-hidden", "true");
+    colors.append(...sources.map(image));
+    aura.append(colors);
+    document.body.prepend(aura);
+    if (!art) return;
+    const disc = document.createElement("span");
+    disc.className = "vinyl";
+    disc.setAttribute("aria-hidden", "true");
+    disc.append(image(sources[0]));
+    art.append(disc);
+  }
+  paint();
+  cover?.addEventListener("load", () => { if (cover.src.startsWith("blob:")) paint(); }); // foto trocada
+})();
+</script>
+</body>
+</html>
