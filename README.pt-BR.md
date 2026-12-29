@@ -79,7 +79,7 @@ O título de um vídeo quase nunca é só o nome da música. Vem com "Clipe Ofic
 5. **Decide.** A música só é *certa* quando título e artista batem e nenhuma palavra de versão muda o som (remix, instrumental, playback, sanfona, "versão" ou um cover que ninguém pediu). Senão, você escolhe pela capa entre até 3 opções. Sem candidata, fica como *não encontrada*.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Link, lista ou nome] --> B{O que é?}
     B -->|mix ou playlist| C[Lê no YouTube]
     B -->|lista| D[Lê as linhas]

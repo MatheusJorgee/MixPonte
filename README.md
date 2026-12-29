@@ -79,7 +79,7 @@ A YouTube title is rarely the song's name. It comes with "Official Video", the t
 5. **Decide.** A song is *matched* only when title and artist agree and no version word changes the music (remix, instrumental, playback, accordion, "version", or a cover nobody asked for). Otherwise you choose among up to 3 options by cover. With no candidate, it is *not found*.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Link, list or song name] --> B{What is it?}
     B -->|mix or playlist| C[Read it from YouTube]
     B -->|list| D[Read the lines]
