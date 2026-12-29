@@ -1,10 +1,17 @@
-"""Português é o original; quem prefere outra língua no navegador vê em inglês. A chave é o texto em português."""
+"""Português é o original; quem prefere outra língua no navegador, ou a escolhe no botão, vê em inglês.
+
+A chave de cada tradução é o texto em português."""
 from flask import has_request_context, request
+
+
+LANGUAGE_COOKIE = "idioma"  # "pt" ou "en": o que a pessoa escolheu no botão
 
 
 def english():
     if not has_request_context():
         return False
+    if (chosen := request.cookies.get(LANGUAGE_COOKIE)) in ("pt", "en"):
+        return chosen == "en"
     best = request.accept_languages.best  # sem cabeçalho (ou em testes) fica o original
     return bool(best) and best != "*" and not best.lower().startswith("pt")
 
@@ -25,6 +32,8 @@ EN = {
     "Minhas playlists": "My playlists",
     "Sair ou trocar de conta": "Sign out or switch account",
     "Spotify conectado:": "Spotify connected:",
+    "Modo demonstração: músicas inventadas, nada é criado no Spotify.":
+        "Demo mode: made-up songs, nothing is created on Spotify.",
     "Você mandou:": "You sent:",
     # início
     "Sua lista do YouTube no Spotify": "Your YouTube list on Spotify",

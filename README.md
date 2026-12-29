@@ -9,12 +9,12 @@
 
 Paste a YouTube mix, a playlist, a list of songs or a song name. MixPonte searches Spotify, shows what it found, and creates a private playlist only after you confirm. The name is provisional.
 
-![MixPonte home screen](docs/images/en/home.png)
+![A YouTube mix becoming a Spotify playlist, with example songs](docs/images/en/demo.webp)
 
 > [!IMPORTANT]
 > **The app cannot be opened to the public yet.** Under Spotify's rules, only the owner and 5 more registered accounts can sign in. I am looking for ways to lift that limit ([details](#the-barrier-the-5-account-limit)).
 
-**Contents:** [Why](#why) · [Features](#features) · [The barrier](#the-barrier-the-5-account-limit) ·
+**Contents:** [Why](#why) · [Features](#features) · [Demo](#try-it-without-a-spotify-account) · [Matching](#how-matching-works) · [The barrier](#the-barrier-the-5-account-limit) ·
 [Install](#install) · [Security](#security) · [Limitations](#limitations) · [Deploy](#deploy)
 
 ## Why
@@ -32,11 +32,12 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 - **Name and cover** of your choice, before or after creating.
 - **Update** an existing playlist with only the new songs.
 - **Download the original list** as `.txt` or `.csv`.
+- **Portuguese and English**, with a button to switch.
 - **Phone and desktop.**
 
 ![MixPonte on a phone](docs/images/en/phone.png)
 
-> Screenshots use made-up songs and covers. The interface follows the browser language: Portuguese or English.
+> Screenshots use made-up songs and covers. The interface is in Portuguese or English: it follows the browser language, and a button at the top switches it.
 
 ### What you can paste
 
@@ -47,6 +48,50 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 | Playlist or album link (`list=PL...`, `OLAK5uy_...`) | up to 100 songs, public or unlisted |
 | Several `Artist - Song` lines | up to 100 songs; a line without an artist goes to review |
 | One line of text | takes the first YouTube Music result and loads its mix |
+
+## Try it without a Spotify account
+
+Demo mode runs the whole app with made-up songs. It needs no Premium and no Client ID, never talks to Spotify or YouTube, and creates no playlist. Any YouTube link works as input.
+
+With Docker:
+
+```sh
+docker build -t mixponte .
+docker run --rm -p 127.0.0.1:8888:8888 mixponte python app.py --demo
+```
+
+Or with Python, after installing the requirements (see [Install](#install)):
+
+```powershell
+.venv\Scripts\python app.py --demo
+```
+
+Then open <http://127.0.0.1:8888>.
+
+## How matching works
+
+A YouTube title is rarely the song's name. It comes with "Official Video", the tour, the channel or the artist mixed in. The code is in [`mixponte/matching.py`](mixponte/matching.py) and [`mixponte/lookup.py`](mixponte/lookup.py).
+
+1. **Clean the title.** Remove video and release tags, and the channel's signature.
+2. **Search Spotify** for title and artist. If nothing is certain, search the title alone, then with its two halves swapped (`Song - Artist`).
+3. **Drop** candidates whose title is less than 50% similar, unless the video title names that song and artist.
+4. **Rank** the rest: title 55%, artist 35%, length 10%.
+5. **Decide.** A song is *matched* only when title and artist agree and no version word changes the music (remix, instrumental, playback, accordion, "version", or a cover nobody asked for). Otherwise you choose among up to 3 options by cover. With no candidate, it is *not found*.
+
+```mermaid
+flowchart TD
+    A[Link, list or song name] --> B{What is it?}
+    B -->|mix or playlist| C[Read it from YouTube]
+    B -->|list| D[Read the lines]
+    C --> E[Clean titles]
+    D --> E
+    E --> F[Search Spotify]
+    F --> G[Matched / to check / not found]
+    G --> H[You review]
+    H --> I[Private playlist]
+```
+
+A single song name is first looked up on YouTube Music, and then its mix is read.
 
 ## The barrier: the 5-account limit
 
@@ -83,6 +128,15 @@ python -m venv .venv
 
 Or double-click `MixPonte.bat`, which starts the app and opens the page. Go to <http://127.0.0.1:8888> (use `127.0.0.1`, not `localhost`). To stop it, close the console window.
 
+With Docker instead of Python, after steps 1 to 3:
+
+```sh
+docker build -t mixponte .
+docker run --rm -p 127.0.0.1:8888:8888 -e SPOTIFY_CLIENT_ID=your_id mixponte
+```
+
+Keep `127.0.0.1:` in `-p`, so the app is reachable only from your computer. With `--rm`, your login and history are erased when the container stops.
+
 If you used an earlier version, Spotify will ask for permission again, because it now includes uploading the cover.
 
 ## Security
@@ -105,7 +159,7 @@ If you used an earlier version, Spotify will ask for permission again, because i
 - YouTube is read with [`ytmusicapi`](https://github.com/sigma67/ytmusicapi), an unofficial library that may stop working.
 - Mixes made for your YouTube account cannot be read without signing in; the app uses the video's mix and says so.
 - Matching is sometimes wrong, mostly between versions. Check before creating.
-- The interface has two languages, Portuguese and English, picked from the browser language. There is no switch in the page.
+- The interface has only two languages, Portuguese and English.
 
 ## Tests
 

@@ -16,3 +16,12 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t mixponte .
+      - run: docker run --rm mixponte sh -c '! rm -f app.py && ! mv mixponte other && touch .buscas.json .contas/x'
+      - run: docker run -d --name demo -p 127.0.0.1:8888:8888 mixponte python app.py --demo
+      - run: curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8888/ | grep -q "demonstra"

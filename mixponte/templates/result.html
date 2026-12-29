@@ -30,7 +30,7 @@
     <button class="ghost">{{ t("Salvar") }}<span class="sr"> {{ t("nome") }}</span></button>
   </form>
   <div class="actions">
-    <a class="button" href="{{ done.url }}">{{ t("Abrir no Spotify") }}</a>
+    {% if not demo %}<a class="button" href="{{ done.url }}">{{ t("Abrir no Spotify") }}</a>{% endif %}
   </div>
 </div>
 {{ source_notes(note, personal) }}

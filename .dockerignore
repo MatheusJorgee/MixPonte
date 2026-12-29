@@ -1,0 +1,6 @@
+# só entra o que o Dockerfile copia; logins, .env e histórico nunca vão para a imagem
+*
+!requirements.txt
+!app.py
+!mixponte
+**/__pycache__

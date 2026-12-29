@@ -11,7 +11,7 @@ from .account import account_name, authorize_url, current_token, keep_login, log
 from .config import REDIRECT_URI, URL, client_id
 from .downloads import mss, write_csv
 from .history import COVER_HOSTS, playlist_of, read_history, remember
-from .i18n import english, t
+from .i18n import LANGUAGE_COOKIE, english, t
 from .lookup import log_results, save_searches, search
 from .matching import write_list
 from .playlists import CHECK, UNEXPECTED, chosen, cover_images, make_playlist, mark_entered, put_cover, update_playlist
@@ -28,6 +28,7 @@ ERRORS = {400: "Pedido inválido ou formulário expirado. Abra {url} e tente de 
           429: "Muitos pedidos seguidos. Espere um minuto e tente de novo."}
 EXPIRED = "Essa revisão não vale mais. Cole o link ou a lista de novo."
 PICK_ONE = "Marque pelo menos uma música."
+PAGES = ("/", "/historico", "/review")  # telas para onde o botão de idioma volta
 MAX_HITS = 5  # resultados mostrados em uma busca à mão
 # trabalho lento em outros serviços nunca ocupa os 16 pedidos simultâneos do servidor
 READS = threading.BoundedSemaphore(8)  # leituras do YouTube e trocas de código no Spotify
@@ -38,6 +39,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 security.install(app)
 app.add_template_global(t)
 app.add_template_global(english)
+app.jinja_env.globals["demo"] = False  # quem liga é o demo.install()
 app.add_template_filter(mss, "mss")
 
 
@@ -61,6 +63,16 @@ def friendly(error):
         return page(notice=str(error))
     app.logger.exception("Falha inesperada")
     return page(notice=UNEXPECTED)
+
+
+@app.get("/idioma/<any(pt, en):code>")
+def language(code):
+    """Guarda o idioma escolhido e volta para a tela de onde veio (só as deste app)."""
+    back_to = request.args.get("volta")
+    response = redirect(back_to if back_to in PAGES else "/")
+    response.set_cookie(LANGUAGE_COOKIE, code, max_age=365 * 24 * 3600, httponly=True, samesite="Lax",
+                        secure=bool(config.PUBLIC))
+    return response
 
 
 @app.get("/")

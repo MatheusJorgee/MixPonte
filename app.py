@@ -11,6 +11,7 @@ from werkzeug.serving import ThreadedWSGIServer
 from werkzeug.serving import WSGIRequestHandler
 
 from mixponte import config
+from mixponte import demo
 from mixponte.config import URL, setting
 from mixponte.web import app
 
@@ -42,7 +43,18 @@ def exclusive_socket(host, port):
     return server
 
 
+def local_host():
+    """No computador só ele mesmo; o 0.0.0.0 é do contêiner, onde quem limita o acesso é o `-p` do Docker."""
+    return "0.0.0.0" if setting("MIXPONTE_CONTAINER") == "1" else "127.0.0.1"
+
+
 def main():
+    unknown = [option for option in sys.argv[1:] if option not in ("--demo", "--abrir")]
+    if unknown:  # "--Demo" ignorado abriria o app de verdade para quem queria a demonstração
+        sys.exit(f"Opção desconhecida: {' '.join(unknown)}. Use --demo ou --abrir.")
+    if "--demo" in sys.argv:
+        demo.install()
+        print("Modo demonstração: músicas inventadas, nada é criado no Spotify.")
     if config.PUBLIC:  # o https fica com o proxy do serviço; BIND=0.0.0.0 só se ele vier de fora da máquina
         host, port = setting("BIND", "127.0.0.1"), int(setting("PORT", "8888"))
         where = {"sockets": [exclusive_socket(host, port)]} if os.name == "nt" else {"host": host, "port": port}
@@ -50,7 +62,7 @@ def main():
               clear_untrusted_proxy_headers=False)
         return
     try:
-        server = Server("127.0.0.1", 8888, app, handler=Handler)
+        server = Server(local_host(), 8888, app, handler=Handler)
     except SystemExit:  # o Werkzeug sai assim quando a porta está ocupada
         print(f"A porta 8888 já está em uso. Se o MixPonte já está aberto, abra {URL} no navegador; "
               "se não, feche o programa que está usando a porta.")

@@ -1118,6 +1118,7 @@ def test_servidor_usa_o_log_sem_code(monkeypatch):
             pass
 
     monkeypatch.setattr(launcher, "Server", Fake)
+    monkeypatch.setattr(launcher.sys, "argv", ["app.py"])
     launcher.main()
     assert built == [("127.0.0.1", launcher.Handler)]
 
