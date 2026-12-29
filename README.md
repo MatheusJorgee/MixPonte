@@ -9,7 +9,7 @@
 
 Paste a YouTube mix, a playlist, a list of songs or a song name. MixPonte searches Spotify, shows what it found, and creates a private playlist only after you confirm. The name is provisional.
 
-![A YouTube mix becoming a Spotify playlist, with example songs](docs/images/en/demo.gif)
+![A YouTube mix becoming a Spotify playlist, with example songs](docs/images/en/demo.webp)
 
 > [!IMPORTANT]
 > **The app cannot be opened to the public yet.** Under Spotify's rules, only the owner and 5 more registered accounts can sign in. I am looking for ways to lift that limit ([details](#the-barrier-the-5-account-limit)).

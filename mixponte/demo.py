@@ -105,8 +105,8 @@ def install(patch=setattr, pause=0.3):
     patch(spotify, "rename_playlist", lambda *args: None)
     patch(spotify, "set_cover", lambda *args: None)
     patch(web, "put_cover", put_cover)
-    for module in (views, playlists):
-        patch(module, "thumbnail", lambda video: cover(0))
+    patch(views, "thumbnail", lambda video: None)  # sem capa de vídeo a tela monta o mosaico dos álbuns
+    patch(playlists, "thumbnail", lambda video: cover(0))  # a estante precisa de uma capa
     for module in (history, web):
         patch(module, "COVER_HOSTS", (*history.COVER_HOSTS, COVERS))
     web.app.jinja_env.globals["demo"] = True

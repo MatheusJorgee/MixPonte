@@ -9,7 +9,7 @@
 
 Cole um mix, uma playlist do YouTube, uma lista de músicas ou o nome de uma música. O MixPonte procura tudo no Spotify, mostra o que achou e só cria a playlist, privada, depois que você confirma. O nome é provisório.
 
-![Um mix do YouTube virando playlist no Spotify, com músicas de exemplo](docs/images/pt-BR/demo.gif)
+![Um mix do YouTube virando playlist no Spotify, com músicas de exemplo](docs/images/pt-BR/demo.webp)
 
 > [!IMPORTANT]
 > **O app ainda não pode ser aberto ao público.** Pelas regras do Spotify, só o dono e mais 5 contas cadastradas conseguem entrar. Estou procurando soluções para tirar esse limite ([detalhes](#a-barreira-o-limite-de-5-contas)).
