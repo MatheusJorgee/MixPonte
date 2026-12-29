@@ -59,7 +59,7 @@ Access for everyone requires the Business tier, which asks for [a registered bus
 | Path | Status |
 |---|---|
 | Apply for the Business tier | needs a company; still unconfirmed whether importing from YouTube is accepted |
-| Hand the list to [Soundiiz](https://soundiiz.com/api/doc/public_import), which already has Spotify access | its API accepted 50 songs; the final transfer is untested; not part of the app for now |
+| Hand the list to [Soundiiz](https://soundiiz.com/api/doc/public_import), which already has Spotify access | its API accepted 50 songs; ruled out because people would have to leave the app to finish |
 | Build Spotify links from an open database (ListenBrainz) | found 8 of 50 songs; dropped |
 | Each person uses their own Client ID | works for local installs; needs Premium and setup |
 | A queue rotating the 5 seats | manual and slow; not suitable for a public site |

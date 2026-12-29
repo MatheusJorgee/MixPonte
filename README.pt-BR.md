@@ -59,7 +59,7 @@ Para liberar o acesso a todos existe o nível Business, que pede [empresa regist
 | Caminho | Situação |
 |---|---|
 | Pedir o nível Business | precisa abrir empresa; falta confirmar se uma importação do YouTube é aceita |
-| Entregar a lista ao [Soundiiz](https://soundiiz.com/api/doc/public_import), que já tem acesso ao Spotify | a API aceitou 50 músicas; a transferência final não foi testada; fora do app por enquanto |
+| Entregar a lista ao [Soundiiz](https://soundiiz.com/api/doc/public_import), que já tem acesso ao Spotify | a API aceitou 50 músicas; descartado porque a pessoa teria que sair do app para terminar |
 | Gerar links do Spotify por uma base aberta (ListenBrainz) | achou 8 de 50 músicas; descartado |
 | Cada pessoa usar o próprio Client ID | funciona para quem instala no computador; pede Premium e configuração |
 | Fila que reveza as 5 vagas | cadastro manual e lento; não serve para um site público |
