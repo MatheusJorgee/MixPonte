@@ -129,6 +129,16 @@ Add `PUBLIC_URL` + `/callback` as a Redirect URI in the Spotify dashboard, then 
 
 The app does not serve HTTPS itself: your host or a proxy (Caddy, nginx) must. Run a single process, because sessions live in memory. The `.contas` folder must survive restarts. Do not copy `.contas` or `.resultados.jsonl` from your computer to the server. The 5-account limit still applies on a server.
 
+## Contributing
+
+You can fork MixPonte and build on it. If you solve something I haven't, I'd like to hear how: open an [issue](https://github.com/MatheusJorgee/MixPonte/issues) or send a pull request.
+
+These are the parts where I'd welcome help:
+
+- The 5-account limit. Ideas go in [this issue](https://github.com/MatheusJorgee/MixPonte/issues/1), as long as they follow Spotify's rules.
+- Matching. The app sometimes picks the wrong version of a song (live, remix, instrumental).
+- Setup. Getting it to run takes too many steps.
+
 ## License
 
 [MIT](LICENSE). The Outfit font keeps its own license ([OFL](mixponte/static/fonts/OFL.txt)).

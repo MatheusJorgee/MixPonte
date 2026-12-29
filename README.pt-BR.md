@@ -131,6 +131,16 @@ No painel do Spotify, cadastre `PUBLIC_URL` + `/callback` como Redirect URI e ro
 
 O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas` nem o `.resultados.jsonl` do seu computador. O limite de 5 contas continua valendo no servidor.
 
+## Como contribuir
+
+Você pode fazer um fork do MixPonte e continuar a partir dele. Se resolver algo que eu não resolvi, quero saber como: abra uma [issue](https://github.com/MatheusJorgee/MixPonte/issues) ou mande um pull request.
+
+Aqui a ajuda faz diferença:
+
+- O limite de 5 contas. Deixe a sua ideia [nesta issue](https://github.com/MatheusJorgee/MixPonte/issues/1), desde que respeite as regras do Spotify.
+- A comparação de músicas. Às vezes o app escolhe a versão errada (ao vivo, remix, instrumental).
+- A instalação. São passos demais até o app rodar.
+
 ## Licença
 
 [MIT](LICENSE). A fonte Outfit mantém a licença dela ([OFL](mixponte/static/fonts/OFL.txt)).
