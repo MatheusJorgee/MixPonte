@@ -73,17 +73,16 @@ def install(patch=setattr, pause=0.3):
     def auth_url(client_id, redirect_uri):  # o "login" volta direto para o app
         return "/callback?code=demo&state=demo", "demo", "demo"
 
-    def put_cover(job, jpeg):
+    send_cover = web.put_cover
+
+    def put_cover(job, jpeg):  # só a foto escolhida: a capa do vídeo seria baixada da internet
         if jpeg:
-            job["done"]["cover"] = jpeg
+            send_cover(job, jpeg)
 
     numbers = itertools.count(1)
 
     def create_playlist(token, name, uris):  # link diferente a cada vez: o histórico é uma linha por link
         return f"https://open.spotify.com/playlist/demo{next(numbers)}", len(uris)
-
-    def offline(*args, **kw):
-        raise spotify.SpotifyError("Não foi possível falar com o Spotify.")
 
     # nada do que é de verdade é lido ou gravado: logins, histórico e buscas vão para uma pasta temporária
     folder = Path(tempfile.mkdtemp(prefix="mixponte-demo-"))
@@ -100,16 +99,14 @@ def install(patch=setattr, pause=0.3):
     patch(youtube, "read_mix", read_mix)
     patch(youtube, "read_playlist", lambda *_: (mix_name(), read_mix(), None, ""))
     patch(youtube, "find_song", find_song)
-    patch(spotify, "_call", offline)  # o que escapar das trocas abaixo não sai do computador
+    # nada sai do computador; o resto de spotify.py roda, com as checagens dele (capa, nome)
+    patch(spotify, "_call", lambda *args, **kw: None)
     patch(spotify, "auth_url", auth_url)
     patch(spotify, "get_token", lambda *args: ("demo", "demo"))
     patch(spotify, "refresh", lambda *args: ("demo", "demo"))
     patch(spotify, "me", lambda token: (sessions.sid(), "Demo"))  # uma "conta" por visitante: o histórico não se mistura
     patch(spotify, "search", search)
     patch(spotify, "create_playlist", create_playlist)
-    patch(spotify, "add_items", lambda token, playlist, uris: len(uris))
-    patch(spotify, "rename_playlist", lambda *args: None)
-    patch(spotify, "set_cover", lambda *args: None)
     patch(web, "put_cover", put_cover)
     patch(views, "thumbnail", lambda video: None)  # sem capa de vídeo a tela monta o mosaico dos álbuns
     patch(playlists, "thumbnail", lambda video: cover(0))  # a estante precisa de uma capa

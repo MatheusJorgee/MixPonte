@@ -45,10 +45,13 @@ def exclusive_socket(host, port):
 
 def local_host():
     """No computador só ele mesmo; o 0.0.0.0 é do contêiner, onde quem limita o acesso é o `-p` do Docker."""
-    return "0.0.0.0" if setting("MIXPONTE_CONTAINER") else "127.0.0.1"
+    return "0.0.0.0" if setting("MIXPONTE_CONTAINER") == "1" else "127.0.0.1"
 
 
 def main():
+    unknown = [option for option in sys.argv[1:] if option not in ("--demo", "--abrir")]
+    if unknown:  # "--Demo" ignorado abriria o app de verdade para quem queria a demonstração
+        sys.exit(f"Opção desconhecida: {' '.join(unknown)}. Use --demo ou --abrir.")
     if "--demo" in sys.argv:
         demo.install()
         print("Modo demonstração: músicas inventadas, nada é criado no Spotify.")
