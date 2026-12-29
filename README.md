@@ -7,7 +7,7 @@
 
 Paste a YouTube mix, a playlist, a list of songs or a song name. MixPonte searches Spotify, shows what it found, and creates a private playlist only after you confirm. The name is provisional.
 
-![MixPonte home screen](docs/images/inicio.png)
+![MixPonte home screen](docs/images/en/inicio.png)
 
 > [!IMPORTANT]
 > **The app cannot be opened to the public yet.** Under Spotify's rules, only the owner and 5 more registered accounts can sign in. I am looking for ways to lift that limit ([details](#the-barrier-the-5-account-limit)).
@@ -21,7 +21,7 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 
 ## Features
 
-![Review screen before the playlist is created](docs/images/conferencia.png)
+![Review screen before the playlist is created](docs/images/en/conferencia.png)
 
 - **One field.** The app tells apart a mix link, a video link, a playlist, a list or a song name.
 - **Nothing is created before you see it.** Songs are split into matched, to be checked and not found.
@@ -32,9 +32,9 @@ YouTube builds a mix from any song. If you listen on Spotify, you have to rebuil
 - **Download the original list** as `.txt` or `.csv`.
 - **Phone and desktop.**
 
-![MixPonte on a phone](docs/images/celular.png)
+![MixPonte on a phone](docs/images/en/celular.png)
 
-> Screenshots use made-up songs and covers. The interface is in Brazilian Portuguese.
+> Screenshots use made-up songs and covers. The interface follows the browser language: Portuguese or English.
 
 ### What you can paste
 
@@ -103,7 +103,7 @@ If you used an earlier version, Spotify will ask for permission again, because i
 - YouTube is read with [`ytmusicapi`](https://github.com/sigma67/ytmusicapi), an unofficial library that may stop working.
 - Mixes made for your YouTube account cannot be read without signing in; the app uses the video's mix and says so.
 - Matching is sometimes wrong, mostly between versions. Check before creating.
-- The interface is in Brazilian Portuguese only.
+- The interface has two languages, Portuguese and English, picked from the browser language. There is no switch in the page.
 
 ## Tests
 
@@ -125,4 +125,4 @@ None of this is needed on your own computer. On a server, set these environment 
 
 Add `PUBLIC_URL` + `/callback` as a Redirect URI in the Spotify dashboard, then run `python app.py`.
 
-The app does not serve HTTPS itself: your host or a proxy (Caddy, nginx) must. Run a single process, because sessions live in memory. The `.contas` folder must survive restarts. Do not copy `.contas`, `.historico.json` or `.resultados.jsonl` from your computer to the server. The 5-account limit still applies on a server.
+The app does not serve HTTPS itself: your host or a proxy (Caddy, nginx) must. Run a single process, because sessions live in memory. The `.contas` folder must survive restarts. Do not copy `.contas` or `.resultados.jsonl` from your computer to the server. The 5-account limit still applies on a server.

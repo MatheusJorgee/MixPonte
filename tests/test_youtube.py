@@ -165,3 +165,34 @@ def test_nome_sem_resultado():
 def test_nome_com_erro_da_biblioteca():
     with pytest.raises(RuntimeError, match="O YouTube não respondeu como esperado."):
         find_song("x", object())
+
+
+def test_link_vale_ate_2048_caracteres():
+    base = "https://www.youtube.com/watch?v=ctETsCsIRgk&x="
+    assert video_id(base + "a" * (2048 - len(base))) == "ctETsCsIRgk"
+    with pytest.raises(ValueError):
+        video_id(base + "a" * (2049 - len(base)))
+
+
+def test_parametro_repetido_vale_o_primeiro():
+    assert video_id("https://youtube.com/watch?v=ctETsCsIRgk&v=QjDuJfygyTk") == "ctETsCsIRgk"
+    assert video_id("https://youtube.com/watch?list=RDctETsCsIRgk&list=WL&list=RDQjDuJfygyTk") == "ctETsCsIRgk"
+    assert playlist_id("https://youtube.com/playlist?list=PLFgquLnL59alCl&list=WL&list=PLoutraoutraoutra") == "PLFgquLnL59alCl"
+
+
+def test_minutos_e_segundos_somam():
+    assert read_mix("ctETsCsIRgk", Fake([{"title": "A", "length": "1:07"}]))[0].seconds == 67
+
+
+def test_playlist_sem_duracao_fica_zero():
+    assert read_playlist("PLx", Playlist([item(1, duration_seconds=None)]))[1][0].seconds == 0
+
+
+@pytest.mark.parametrize("count", [100, None])
+def test_playlist_com_o_limite_exato_nao_avisa(count):
+    assert read_playlist("PLx", Playlist([item(n) for n in range(100)], trackCount=count))[3] == ""
+
+
+def test_aviso_conta_o_que_entrou_e_o_que_ficou():
+    note = read_playlist("PLx", Playlist([item(n) for n in range(101)], trackCount=101))[3]
+    assert note == "A playlist tem 101 músicas; usei só 100 (1 ficaram de fora)."

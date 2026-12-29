@@ -1,3 +1,4 @@
+import ast
 import csv
 import functools
 import io
@@ -15,6 +16,7 @@ import requests
 from werkzeug.serving import make_server
 
 import app as web
+import idioma
 import spotify
 import youtube
 from buscas import SearchCache
@@ -112,12 +114,10 @@ def fake(monkeypatch, tmp_path):
     for name in ["search", "create_playlist", "add_items", "rename_playlist", "set_cover", "refresh"]:
         monkeypatch.setattr(spotify, name, getattr(fake, name))
     monkeypatch.setattr(web.requests, "get", fake.get)
-    monkeypatch.setattr(web, "TOKEN_FILE", tmp_path / ".token.json")
     monkeypatch.setattr(web, "DATA_DIR", tmp_path / ".contas")
     monkeypatch.setattr(web, "new_sid", lambda: SID)
     monkeypatch.setattr(spotify, "me", lambda token: ("usuario", "Ana <b>"))
     monkeypatch.setattr(web, "LOG_FILE", tmp_path / ".resultados.jsonl")
-    monkeypatch.setattr(web, "HISTORY_FILE", tmp_path / ".historico.json", raising=False)
     monkeypatch.setattr(spotify, "get_token", lambda *args: ("token", "refresh"))
     web.SESSIONS.clear()
     return fake
@@ -619,8 +619,7 @@ def test_registro_que_falha_nao_impede_a_playlist(client, fake, monkeypatch, tmp
 def test_arquivos_ficam_na_pasta_do_programa():
     folder = Path(web.__file__).resolve().parent
     source = (folder / "app.py").read_text(encoding="utf-8")
-    assert 'APP_DIR / ".token.json"' in source and 'APP_DIR / ".resultados.jsonl"' in source
-    assert 'APP_DIR / ".historico.json"' in source
+    assert 'APP_DIR / ".resultados.jsonl"' in source
     ignored = (folder / ".gitignore").read_text(encoding="utf-8").split()
     assert 'APP_DIR / ".buscas.json"' in source
     assert {".token.json", ".resultados.jsonl", ".historico.json", ".buscas.json"} <= set(ignored)
@@ -1293,7 +1292,7 @@ def test_historico_guarda_data_nome_link_e_quantidade(client, fake):
     _, mix = done(client)
     (link, name, details), = past(client)
     assert (link, name) == ("https://open.spotify.com/playlist/abc", "Mix: Timidez")
-    assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d · 2 músicas", details)
+    assert re.fullmatch(r"\d\d/\d\d/\d{4} · 2 músicas", details)
     saved = web.history_file("usuario").read_text(encoding="utf-8")
     assert set(json.loads(saved)) == {"data", "nome", "link", "quantidade", "capas", "origem", "faixas"} and "token" not in saved
     # nome e quantidade acompanham a playlist, sem repetir a linha
@@ -1572,14 +1571,6 @@ def test_login_troca_o_cookie(client, fake, monkeypatch):
         assert web.sid() != planted
 
 
-def test_historico_antigo_vai_para_a_primeira_conta(client, fake):
-    web.HISTORY_FILE.write_text(GOOD, encoding="utf-8")
-    web.TOKEN_FILE.write_text("{}", encoding="utf-8")
-    login(client)
-    assert "playlist/boa" in client.get("/historico").text
-    assert not web.HISTORY_FILE.exists() and not web.TOKEN_FILE.exists()
-
-
 def test_sem_saber_a_conta_ainda_cria_a_playlist(client, fake, monkeypatch):
     def refuse(token):
         raise spotify.SpotifyError("O Spotify respondeu com erro 403.", 403)
@@ -1800,3 +1791,104 @@ def test_link_recusado_continua_no_campo_sem_virar_html(client, fake):
     html = post(client, "/mix", text="https://example.com/</textarea><script>x</script>").text
     assert "&lt;/textarea&gt;&lt;script&gt;x" in html and "<script>x" not in html
     assert "example.com" not in client.get("/").text
+
+
+ENGLISH = {"Accept-Language": "en-US,en;q=0.9,pt;q=0.5"}
+
+
+def mensagens(source):
+    """Frases em português que o código manda para a tela sem passar por t(): só são traduzidas lá."""
+    def texto(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.JoinedStr):  # f-string com palavras não tem tradução possível
+            fixo = "".join(v.value for v in node.values if isinstance(v, ast.Constant))
+            if re.search(r"[^\W\d_]", fixo) and fixo != "imagem respondeu ":  # essa vai só para o log
+                yield "f-string: " + fixo
+
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call):
+            called = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            if called in {"ValueError", "RuntimeError", "SpotifyError", "InvalidGrant", "back", "t"} and node.args:
+                yield from texto(node.args[0])
+            for keyword in node.keywords:
+                if keyword.arg == "notice":
+                    yield from texto(keyword.value)
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Subscript):
+            if getattr(node.targets[0].slice, "value", None) in ("notice", "message"):
+                yield from texto(node.value)
+
+
+def test_toda_frase_tem_traducao():
+    root = Path(web.__file__).parent
+    texts = set()
+    for name in ("app.py", "matching.py", "youtube.py", "spotify.py"):
+        texts.update(mensagens(root / name))
+    for template in root.glob("templates/*.html"):
+        for call in re.findall(r'\bt\(((?:"[^"]*"|[^()"]|\([^()]*\))*)', template.read_text(encoding="utf-8")):
+            texts.update(re.findall(r'"([^"]*)"', call))  # inclui os dois lados de um "a if x else b"
+    texts |= {web.NO_CLIENT_ID, web.CHECK, web.UNEXPECTED, web.CREATING, web.EXPIRED, web.PICK_ONE, *web.ERRORS.values(),
+              spotify.UNEXPECTED, youtube.NO_PLAYLIST, "No mix", "Na playlist", "Na lista"}
+    assert len(texts - {""}) > 120 and not sorted(texts - set(idioma.EN) - {""})
+
+
+def test_telas_em_ingles_sem_sobra_em_portugues(client, fake):
+    client.environ_base["HTTP_ACCEPT_LANGUAGE"] = ENGLISH["Accept-Language"]
+    pages = [client.get("/").text]
+    login(client)
+    pages.append(client.get("/review").text)
+    pages.append(confirm(client, pages[-1]).text)
+    pages += [client.get("/historico").text, client.get("/nao-existe").text]
+    assert 'lang="en"' in pages[0] and "Paste a link, a list or a song." in pages[0]
+    assert "Create private playlist" in pages[1] and "Open in Spotify" in pages[2] and "My playlists" in pages[3]
+    for html in pages:
+        text = re.sub(r"(?s)<style>.*?</style>|<!--.*?-->|//[^\n]*", "", html)  # comentários do CSS e do JS ficam
+        assert not re.findall(r"(?i)\b(você|não|músicas?|playlists criadas|cole|criar|salvar|nenhuma|conferir|certas)\b(?! - )", text), text[:200]
+
+
+def test_sem_preferencia_ou_em_portugues_fica_em_portugues(client):
+    for headers in ({}, {"Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"}, {"Accept-Language": "*"}):
+        assert "Cole um link, uma lista ou uma música." in client.get("/", headers=headers).text
+
+
+def test_erro_durante_a_busca_sai_no_idioma_do_navegador(client, fake, monkeypatch):
+    def search(token, query):  # como spotify._call: a frase é montada na hora, dentro da busca em paralelo
+        raise spotify.SpotifyError(web.t("O Spotify respondeu com erro {status}.", status=500), 500)
+
+    client.environ_base["HTTP_ACCEPT_LANGUAGE"] = ENGLISH["Accept-Language"]
+    login(client)
+    monkeypatch.setattr(spotify, "search", search)
+    assert "Spotify returned error 500." in client.get("/review").text
+
+
+def test_csv_em_ingles_usa_virgula_e_cabecalho_em_ingles(client, fake):
+    client.environ_base["HTTP_ACCEPT_LANGUAGE"] = ENGLISH["Accept-Language"]
+    login(client)
+    data = export(client, "csv", mix_id(client.get("/review").text)).decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(data, newline=""), delimiter=","))
+    assert rows[0] == ["Artist", "Song", "Length"] and len(rows[1]) == 3
+
+
+def test_data_do_historico_em_ingles(client, fake):
+    done(client)
+    assert re.search(r"[A-Z][a-z]{2} \d{2}, \d{4}", client.get("/historico", headers=ENGLISH).text)
+
+
+def test_erro_ao_criar_sai_em_ingles(client, fake):
+    client.environ_base["HTTP_ACCEPT_LANGUAGE"] = ENGLISH["Accept-Language"]
+    fake.create_error = spotify.SpotifyError("Não foi possível falar com o Spotify.", None)
+    login(client)
+    html = confirm(client).text
+    assert "reach Spotify." in html and "Check on Spotify whether the playlist was created" in html
+
+
+def test_novas_conta_as_que_entraram_numa_falha_parcial(client, fake):
+    login(client)
+    confirm(client, certa=["0"])  # playlist com uma música
+    review = send(client, text=LINK)
+    link = "https://open.spotify.com/playlist/abc"
+    fake.add_error = spotify.PartialError("O Spotify respondeu com erro 500.", 500, link, 0)
+    post(client, "/create", mix=mix_id(review), certa=["3"], destino=link)
+    fake.add_error = spotify.PartialError("O Spotify respondeu com erro 500.", 500, link, 1)
+    post(client, "/add", mix=mix_id(review), certa=["3"], escolha1="0")  # só a primeira das duas entra
+    assert "1 <small>nova</small>" in client.get("/review").text

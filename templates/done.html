@@ -3,7 +3,7 @@
 {% set incomplete = done.chosen - done.added %}
 {% from "cover.html" import art, script %}
 {% from "chat.html" import me, mark %}
-{% block title %}Playlist criada{% endblock %}
+{% block title %}{{ t("Playlist criada") }}{% endblock %}
 {% block main %}
 {{ me(said) }}
 <div{% if fresh %} class="fresh"{% endif %}>
@@ -11,9 +11,9 @@
 {% set got = entered | length %}
 {% if not incomplete %}<svg class="done-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" pathLength="100"/><path d="m14 25 7 7 14-15" pathLength="100"/></svg>{% endif %}
 {% if done.new is defined %}
-<h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist atualizada{% endif %}</span><strong>{{ done.new }} <small>{{ "nova" if done.new == 1 else "novas" }}</small></strong></h1>
+<h1 class="score"><span>{% if incomplete %}{{ t("A playlist ficou incompleta") }}{% else %}{{ t("Playlist atualizada") }}{% endif %}</span><strong>{{ done.new }} <small>{{ t("nova" if done.new == 1 else "novas") }}</small></strong></h1>
 {% else %}
-<h1 class="score"><span>{% if incomplete %}A playlist ficou incompleta{% else %}Playlist privada criada{% endif %} <span class="yet">{{ verdict(got, total) | capitalize }}</span></span><strong>{{ got }} <small>de {{ total }}</small></strong></h1>
+<h1 class="score"><span>{% if incomplete %}{{ t("A playlist ficou incompleta") }}{% else %}{{ t("Playlist privada criada") }}{% endif %} <span class="yet">{{ verdict(got, total) | capitalize }}</span></span><strong>{{ got }} <small>{{ t("de") }} {{ total }}</small></strong></h1>
 {% endif %}
 <div class="head">
   <form class="art-cell" method="post" action="/cover" enctype="multipart/form-data" data-send>
@@ -21,25 +21,25 @@
     <input type="hidden" name="mix" value="{{ mix }}">
     {% set tiles = [] %}{% for track in entered %}{% if track.image and track.image not in tiles %}{% set _ = tiles.append(track.image) %}{% endif %}{% endfor %}
     {{ art(cover, tiles) }}
-    <button class="ghost" data-nojs>Enviar foto</button>
+    <button class="ghost" data-nojs>{{ t("Enviar foto") }}</button>
   </form>
   <form class="name" method="post" action="/rename">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="mix" value="{{ mix }}">
-    <label class="sr" for="name">Nome da playlist</label>
+    <label class="sr" for="name">{{ t("Nome da playlist") }}</label>
     <textarea id="name" name="name" rows="1" maxlength="100" required autocomplete="off">{{ done.name }}</textarea>
-    <button class="ghost">Salvar<span class="sr"> nome</span></button>
+    <button class="ghost">{{ t("Salvar") }}<span class="sr"> {{ t("nome") }}</span></button>
   </form>
   <div class="actions">
-    <a class="button" href="{{ done.url }}">Abrir no Spotify</a>
+    <a class="button" href="{{ done.url }}">{{ t("Abrir no Spotify") }}</a>
   </div>
 </div>
-{% if note %}<p>{{ note }}</p>{% endif %}
-{% if personal %}<p>Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.</p>{% endif %}
-{% if done.error %}<p class="notice" role="alert">{{ done.error }} Confira a playlist no Spotify antes de acrescentar de novo.</p>{% endif %}
-{% if incomplete %}<p>Entraram {{ done.added | length }} de {{ done.chosen | length }} músicas escolhidas.</p>{% endif %}
+{% if note %}<p>{{ t(note) }}</p>{% endif %}
+{% if personal %}<p>{{ t("Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.") }}</p>{% endif %}
+{% if done.error %}<p class="notice" role="alert">{{ t(done.error) }} {{ t("Confira a playlist no Spotify antes de acrescentar de novo.") }}</p>{% endif %}
+{% if incomplete %}<p>{{ t("Entraram {added} de {chosen} músicas escolhidas.", added=done.added | length, chosen=done.chosen | length) }}</p>{% endif %}
 
-<h2 class="sr">Músicas na playlist</h2>
+<h2 class="sr">{{ t("Músicas na playlist") }}</h2>
 <ol class="songs">
 {% for track in entered %}<li style="--i:{{ [loop.index, 12] | min }}"><span class="num">{{ loop.index }}</span>{{ thumb(loop.index0, track.image) }}<span><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span></span><span class="meta">{{ track.seconds | mss }}</span></li>
 {% endfor %}
@@ -51,21 +51,21 @@
   <input type="hidden" name="mix" value="{{ mix }}">
   {% if groups.certa or groups.conferir %}
   {% if groups.certa %}
-  <h2>Certas que não entraram ({{ groups.certa | length }})</h2>
+  <h2>{{ t("Certas que não entraram") }} ({{ groups.certa | length }})</h2>
   {{ certain(groups.certa, picked) }}
   {% endif %}
-  <h2>Conferir ({{ groups.conferir | length }})</h2>
-  <p class="meta">Toque na capa das que você quer colocar.</p>
+  <h2>{{ t("Conferir") }} ({{ groups.conferir | length }})</h2>
+  <p class="meta">{{ t("Toque na capa das que você quer colocar.") }}</p>
   {{ doubtful(groups.conferir, choices) }}
-  <button class="ghost">Acrescentar à playlist</button>
+  <button class="ghost">{{ t("Acrescentar à playlist") }}</button>
   {% else %}
-  <p class="meta">Conferir (0): nada pendente.</p>
+  <p class="meta">{{ t("Conferir (0): nada pendente.") }}</p>
   {% endif %}
 
   {{ missing(groups.nao_encontrada, choices) }}
 </form>
 {{ downloads(mix) }}
-<p><a href="/">Levar outra lista</a></p>
+<p><a href="/">{{ t("Levar outra lista") }}</a></p>
 </div>
 </div>
 {{ script() }}{{ hand_script() }}

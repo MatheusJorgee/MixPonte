@@ -17,6 +17,7 @@ import webbrowser
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import copy_context
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,6 +35,7 @@ from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
 
 import spotify
 from buscas import SearchCache
+from idioma import english, t
 from matching import Track, classify, clean, read_list, write_list
 from youtube import find_song, has_link, personal, playlist_id, read_mix, read_playlist, video_id
 
@@ -49,10 +51,8 @@ PUBLIC = setting("PUBLIC_URL").rstrip("/")
 URL = PUBLIC or "http://127.0.0.1:8888"
 
 APP_DIR = Path(__file__).resolve().parent  # não depende da pasta de onde o programa foi aberto
-TOKEN_FILE = APP_DIR / ".token.json"  # de antes das contas separadas: só é apagado no primeiro login
 DATA_DIR = APP_DIR / ".contas"  # logins (um por navegador) e históricos (um por conta do Spotify)
 LOG_FILE = APP_DIR / ".resultados.jsonl"
-HISTORY_FILE = APP_DIR / ".historico.json"  # de antes das contas separadas: vai para a primeira que entrar
 SEARCHES = SearchCache(APP_DIR / ".buscas.json")  # só músicas públicas: nada de token ou conta
 TOKEN_SECONDS = 3000  # o acesso do Spotify vale 3600 s; renovar com folga
 SEARCH_WORKERS = 4  # buscas simultâneas no Spotify; poucas, para não provocar 429
@@ -61,7 +61,7 @@ NO_CLIENT_ID = "Falta o SPOTIFY_CLIENT_ID no arquivo .env. Veja o README e reini
 CHECK = "Confira no Spotify se a playlist foi criada antes de tentar de novo."
 UNEXPECTED = f"Algo não saiu como esperado. {CHECK}"
 CREATING = "A playlist está sendo criada. Aguarde um pouco e recarregue a página."
-ERRORS = {400: "Pedido inválido ou formulário expirado. " f"Abra {URL} e tente de novo.",
+ERRORS = {400: "Pedido inválido ou formulário expirado. Abra {url} e tente de novo.",
           404: "Página não encontrada.", 405: "Essa página não pode ser aberta desse jeito.",
           413: "Envio grande demais. Escolha uma imagem menor ou uma lista mais curta.",
           429: "Muitos pedidos seguidos. Espere um minuto e tente de novo."}
@@ -115,7 +115,8 @@ def renew_session():
     old, fresh = sid(), new_sid()
     SESSIONS[fresh] = SESSIONS.pop(old, {})
     if old in LOCKS:
-        LOCKS[fresh] = LOCKS[old]
+        LOCKS[fresh] = LOCKS.pop(old)
+    TOKEN_LOCKS.pop(old, None)
     g.sid, g.new_cookie = fresh, True
     token_file(old).unlink(missing_ok=True)
 
@@ -136,8 +137,8 @@ HEADERS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Refe
 
 if PUBLIC:  # melhor não subir do que subir sem proteção
     address = urlsplit(PUBLIC)
-    if address.scheme != "https" or not address.hostname:
-        sys.exit("PUBLIC_URL precisa ser um endereço https://")
+    if address.scheme != "https" or not address.hostname or address.path or address.query or address.fragment:
+        sys.exit("PUBLIC_URL precisa ser um endereço https:// sem caminho, como https://exemplo.com")
     try:
         Fernet(os.environ.get("MIXPONTE_KEY", ""))
     except ValueError:
@@ -185,6 +186,10 @@ def client_id():
     return os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
 
 
+app.add_template_global(t)
+app.add_template_global(english)
+
+
 @app.template_filter("mss")
 def mss(seconds):
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -192,7 +197,7 @@ def mss(seconds):
 
 @app.context_processor
 def context():
-    return {"csrf": csrf_for(sid()), "account": account_name()}
+    return {"csrf": csrf_for(sid()), "account": account_name(), "public": bool(PUBLIC)}
 
 
 @app.before_request
@@ -288,8 +293,6 @@ def keep_login(access, refresh_token):
         except spotify.SpotifyError:  # entrar não depende disso: sem a conta, só o histórico não aparece
             app.logger.warning("O Spotify não disse qual é a conta", exc_info=True)
     STATE.update(token=access, expires=time.time() + TOKEN_SECONDS, user=user, name=name)
-    if user:
-        adopt_history(user)
     STATE.pop("switch", None)
     try:
         spotify.save_refresh(refresh_token, token_file(), user, name)
@@ -316,19 +319,6 @@ def current_token():
         return access
 
 
-def adopt_history(user):
-    """O histórico e o login de antes das contas separadas: o primeiro vai para a conta, o segundo sai."""
-    if PUBLIC:  # num servidor, o primeiro a entrar é um desconhecido
-        return
-    try:
-        TOKEN_FILE.unlink(missing_ok=True)
-        if HISTORY_FILE.is_file() and not history_file(user).exists():
-            private_dirs(history_file(user).parent)
-            HISTORY_FILE.replace(history_file(user))
-    except OSError:
-        app.logger.warning("Não foi possível trazer o histórico antigo")
-
-
 def ask_login():
     return page(notice="Entre no Spotify para continuar.", login_url=authorize_url())
 
@@ -338,7 +328,7 @@ def friendly(error):
     if isinstance(error, HTTPException):
         if error.code < 400:
             return error
-        message = ERRORS.get(error.code, "Não foi possível atender esse pedido.")
+        message = t(ERRORS.get(error.code, "Não foi possível atender esse pedido."), url=URL)
         return render_template("error.html", notice=message), error.code
     if isinstance(error, spotify.SpotifyError) and error.status == 401:
         STATE.pop("token", None)
@@ -384,7 +374,7 @@ def request_source(text):
     def name_reader():
         video, title, artists = find_song(name)
         song = " – ".join([title, *([", ".join(artists)] if artists else [])])
-        return f"Mix: {title}", read_mix(video), video, f"Mix a partir de «{song}»"
+        return f"Mix: {title}", read_mix(video), video, t("Mix a partir de «{song}»", song=song)
 
     return "nome", name.casefold(), name_reader
 
@@ -392,6 +382,20 @@ def request_source(text):
 def reuse(job):
     job.pop("stale", None)
     return redirect("/review")
+
+
+def store(job, before):
+    """Guarda o que foi lido, se nada tiver mudado enquanto a leitura corria."""
+    if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
+        return page(notice=CREATING)
+    try:
+        current = STATE.get("job")  # outra aba pode ter gravado ou criado esta origem durante a leitura
+        if current and current["source"] == job["source"] and (current is not before or keeps(current)):
+            return reuse(current)
+        STATE["job"] = {"id": secrets.token_urlsafe(8), **job}
+    finally:
+        CREATE_LOCK.release()
+    return redirect("/review" if current_token() else authorize_url())
 
 
 @app.post("/mix")
@@ -416,17 +420,9 @@ def mix():
     with slot(READS):
         title, tracks, video, note = read()
     STATE.pop("typed", None)
-    if not CREATE_LOCK.acquire(blocking=False):  # a criação pode ter começado durante a leitura
-        return page(notice=CREATING)
-    try:
-        current = STATE.get("job")  # outra aba pode ter gravado ou criado esta origem durante a leitura
-        if current and current["source"] == source and (current is not before or keeps(current)):
-            return reuse(current)
-        STATE["job"] = {"id": secrets.token_urlsafe(8), "source": source, "title": title[:100], "tracks": tracks,
-                        "video": video, "note": note, "said": text[:600], "personal": kind == "mix" and personal(text)}
-    finally:
-        CREATE_LOCK.release()
-    return redirect("/review" if current_token() else authorize_url())
+    job = {"source": source, "title": title[:100], "tracks": tracks, "video": video, "note": note,
+           "said": text[:600], "personal": kind == "mix" and personal(text)}
+    return store(job, before)
 
 
 @app.get("/callback")
@@ -501,7 +497,8 @@ def find_all(token, job):
     try:
         with ThreadPoolExecutor(SEARCH_WORKERS) as pool:
             results = []
-            for number, future in enumerate([pool.submit(work, position, track) for position, track in enumerate(tracks)], 1):
+            for number, future in enumerate([pool.submit(copy_context().run, work, position, track)  # leva o idioma do pedido
+                                             for position, track in enumerate(tracks)], 1):
                 report(number)
                 results.append(future.result())
             return results
@@ -619,7 +616,7 @@ def read_history(user=None):
         try:
             entry = json.loads(line)
             name, link, count = entry["nome"], entry["link"], entry["quantidade"]
-            date = datetime.fromisoformat(entry["data"]).strftime("%d/%m/%Y %H:%M")
+            date = datetime.fromisoformat(entry["data"]).strftime("%b %d, %Y" if english() else "%d/%m/%Y")
             valid = isinstance(name, str) and link.startswith("https://open.spotify.com/") and type(count) is int
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             continue
@@ -629,7 +626,7 @@ def read_history(user=None):
             tracks, origin = entry.get("faixas"), entry.get("origem")
             if isinstance(tracks, list) and isinstance(origin, list):
                 entries[link].update(origem=origin,
-                                     faixas=[t for t in tracks if isinstance(t, str)])
+                                     faixas=[uri for uri in tracks if isinstance(uri, str)])
             covers = entry.get("capas")
             if isinstance(covers, list):
                 entries[link]["capas"] = [c for c in covers if isinstance(c, str) and c.startswith(COVER_HOSTS)][:4]
@@ -696,6 +693,33 @@ def waiting(job, busy=False):
     return html, {"Refresh": "3"} if busy else {}
 
 
+def search_once(job, token):
+    """Faz a busca uma vez só; devolve a resposta a mostrar quando não dá para seguir para a prévia."""
+    if request.headers.get("Sec-Fetch-Dest") == "document" and "buscar" not in request.args:
+        # o navegador mostra a conversa na hora; é ela que pede a busca e acompanha o progresso
+        return waiting(job)
+    # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
+    # recarregar várias vezes não multiplica as buscas nem deixa pedidos parados esperando
+    lock = job.setdefault("searching", threading.Lock())
+    if not lock.acquire(blocking=False):
+        return waiting(job, busy=True)
+    try:
+        if "results" not in job:
+            if not SEARCHING.acquire(blocking=False):
+                return waiting(job, busy=True)
+            try:
+                results = find_all(token, job)
+            finally:
+                SEARCHING.release()
+            if STATE.get("job") is not job:  # outro mix foi colado durante a busca
+                return redirect("/review")
+            job["results"] = results
+            log_results(results)
+    finally:
+        lock.release()
+    return None
+
+
 @app.get("/review")
 def review():
     job = STATE.get("job")
@@ -709,29 +733,8 @@ def review():
     if not token:
         return ask_login()
     fresh = "results" not in job
-    if fresh and request.headers.get("Sec-Fetch-Dest") == "document" and "buscar" not in request.args:
-        # o navegador mostra a conversa na hora; é ela que pede a busca e acompanha o progresso
-        return waiting(job)
-    if fresh:
-        # shortcut: busca dentro da requisição e recomeça se falhar; fila e progresso se virar site
-        # recarregar várias vezes não multiplica as buscas nem deixa pedidos parados esperando
-        lock = job.setdefault("searching", threading.Lock())
-        if not lock.acquire(blocking=False):
-            return waiting(job, busy=True)
-        try:
-            if "results" not in job:
-                if not SEARCHING.acquire(blocking=False):
-                    return waiting(job, busy=True)
-                try:
-                    results = find_all(token, job)
-                finally:
-                    SEARCHING.release()
-                if STATE.get("job") is not job:  # outro mix foi colado durante a busca
-                    return redirect("/review")
-                job["results"] = results
-                log_results(results)
-        finally:
-            lock.release()
+    if fresh and (stop := search_once(job, token)):
+        return stop
     # GET nunca cria: daqui sai só a prévia; quem cria é o POST /create
     groups = grouped(job["results"])
     form = job.get("form")  # depois de uma falha, as escolhas voltam como estavam
@@ -759,7 +762,7 @@ def progress():
     since = request.args.get("desde", type=int)
     if found and since is not None:
         covers = job.get("covers", [])[max(0, since - 6):found["current"]]
-        found = {**found, "titles": [t.title for t in job["tracks"][max(0, since):found["current"]]],
+        found = {**found, "titles": [track.title for track in job["tracks"][max(0, since):found["current"]]],
                  "covers": [url if url.startswith(COVER_HOSTS) else "" for url in covers]}
     return found, {"Cache-Control": "no-store"}
 
@@ -821,11 +824,11 @@ def cell(text):
 
 
 def write_csv(tracks):
-    """Ponto e vírgula e BOM: o Excel em português separa as colunas e mostra os acentos."""
+    """BOM para o Excel mostrar os acentos; em português separa com ponto e vírgula, em inglês com vírgula."""
     out = io.StringIO()
-    rows = csv.writer(out, delimiter=";")
-    rows.writerow(["Artista", "Música", "Duração"])
-    rows.writerows([cell(", ".join(t.artists)), cell(t.title), mss(t.seconds) if t.seconds else ""] for t in tracks)
+    rows = csv.writer(out, delimiter="," if english() else ";")
+    rows.writerow([t("Artista"), t("Música"), t("Duração")])
+    rows.writerows([cell(", ".join(track.artists)), cell(track.title), mss(track.seconds) if track.seconds else ""] for track in tracks)
     return "\ufeff" + out.getvalue()
 
 
@@ -889,7 +892,7 @@ def search_by_hand():
         if error.status == 401:
             raise
         return back(str(error), "/review")
-    result["message"] = "" if hits else f"Nada encontrado para «{text}»."
+    result["message"] = "" if hits else t("Nada encontrado para «{text}».", text=text)
     if hits:
         # os candidatos só crescem: uma aba antiga ainda manda índices que apontam para eles
         candidates = result["candidates"]
@@ -941,7 +944,7 @@ def make_playlist(token, uris, name):
     except spotify.SpotifyError as failure:
         if failure.status == 401:
             raise
-        raise spotify.SpotifyError(f"{failure} {CHECK}", failure.status) from None
+        raise spotify.SpotifyError(f"{t(str(failure))} {t(CHECK)}", failure.status) from None
     except Exception as failure:
         app.logger.exception("Falha inesperada ao criar")
         raise RuntimeError(UNEXPECTED) from failure
@@ -1021,6 +1024,8 @@ def add():
             done["error"] = None
         except spotify.PartialError as partial:
             done["added"].update(uris[:partial.added])
+            if "new" in done:
+                done["new"] += partial.added
             done["error"] = str(partial)
             job["add_failures"] = failures + 1
             if partial.status == 401:

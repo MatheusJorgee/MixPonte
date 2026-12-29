@@ -1,11 +1,11 @@
 {# A própria capa é o botão de trocar; sem JavaScript fica o campo de arquivo comum. #}
 {% macro art(src, tiles=[]) %}
 <div class="art">
-  <img class="cover" src="{{ src or 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }}" alt="{{ 'Capa da playlist' if src else 'Sem capa' }}" width="360" height="360" decoding="async">
+  <img class="cover" src="{{ src or 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }}" alt="{{ t("Capa da playlist" if src else "Sem capa") }}" width="360" height="360" decoding="async">
   {% if not src and tiles | length >= 4 %}<div class="mosaic" aria-hidden="true">{% for tile in tiles[:4] %}<img src="{{ tile }}" alt="" style="--i:{{ loop.index0 }}">{% endfor %}</div>{% endif %}
-  <button type="button" class="over" hidden><span>Trocar capa</span></button>
+  <button type="button" class="over" hidden><span>{{ t("Trocar capa") }}</span></button>
 </div>
-<label class="sr" for="photo">Foto da capa</label>
+<label class="sr" for="photo">{{ t("Foto da capa") }}</label>
 <input type="file" id="photo" name="cover" accept="image/*">
 <span role="status" id="photo-status" class="meta"></span>
 {% endmacro %}
@@ -42,16 +42,16 @@
       files.items.add(new File([blob], "capa.jpg", { type: "image/jpeg" }));
       input.files = kept = files.files;
       art.src = URL.createObjectURL(blob);
-      art.alt = "Capa da playlist";
+      art.alt = {{ t("Capa da playlist")|tojson }};
       form.querySelector(".mosaic")?.remove();
       status.textContent = "";
       if ("send" in form.dataset) {
-        status.textContent = "Enviando…";
+        status.textContent = {{ t("Enviando…")|tojson }};
         form.submit();
       }
     } catch {
       input.files = kept;
-      status.textContent = "Não consegui ler essa imagem. Escolha outra foto.";
+      status.textContent = {{ t("Não consegui ler essa imagem. Escolha outra foto.")|tojson }};
     }
     buttons().forEach(button => button.disabled = false);
   });

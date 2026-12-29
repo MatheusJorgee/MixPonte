@@ -2,16 +2,16 @@
 {% from "song.html" import certain, doubtful, missing, hand_script, downloads, verdict with context %}
 {% from "cover.html" import art, script %}
 {% from "chat.html" import me, mark %}
-{% block title %}Prévia{% endblock %}
+{% block title %}{{ t("Prévia") }}{% endblock %}
 {% block main %}
 {{ me(said) }}
 <div{% if fresh %} class="fresh"{% endif %}>
 <div class="bot">{{ mark() }}
 {% set sure = groups.certa | length %}
 {% if target %}
-<h1 class="score"><strong>{{ news }} <small>{{ "nova" if news == 1 else "novas" }}</small></strong><span>para colocar em «{{ target.nome }}», que você criou com este link. Nada foi mudado ainda.</span></h1>
+<h1 class="score"><strong>{{ news }} <small>{{ t("nova" if news == 1 else "novas") }}</small></strong><span>{{ t("para colocar em «{nome}», que você criou com este link. Nada foi mudado ainda.", nome=target.nome) }}</span></h1>
 {% else %}
-<h1 class="score"><strong>{{ sure }} <small>de {{ total }}</small></strong><span>{{ "música certa" if sure == 1 else "músicas certas" }}, {{ verdict(sure, total) }}. <span class="yet">Nada foi criado ainda.</span></span></h1>
+<h1 class="score"><strong>{{ sure }} <small>{{ t("de") }} {{ total }}</small></strong><span>{{ t("música certa" if sure == 1 else "músicas certas") }}, {{ verdict(sure, total) }}. <span class="yet">{{ t("Nada foi criado ainda.") }}</span></span></h1>
 {% endif %}
 <form method="post" action="/create" enctype="multipart/form-data" autocomplete="off" id="create">
   <button type="submit" disabled hidden></button>{# Enter no nome não cria nada #}
@@ -22,17 +22,17 @@
     {% set tiles = [] %}{% for number, r in groups.certa %}{% set image = r.candidates[0].image %}{% if image and image not in tiles %}{% set _ = tiles.append(image) %}{% endif %}{% endfor %}
     <div class="art-cell">{{ art(cover, tiles) }}</div>
     <div class="name">
-      <label class="sr" for="name">Nome da playlist</label>
+      <label class="sr" for="name">{{ t("Nome da playlist") }}</label>
       <textarea id="name" name="name" rows="1" placeholder="{{ default_name }}" maxlength="100">{{ name }}</textarea>
     </div>
   </div>
 
-  {% if note %}<p>{{ note }}</p>{% endif %}
-  {% if personal %}<p>Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.</p>{% endif %}
+  {% if note %}<p>{{ t(note) }}</p>{% endif %}
+  {% if personal %}<p>{{ t("Esse mix é montado para a sua conta do YouTube e o app não consegue lê-lo. Usei o mix da música que estava tocando: a lista pode ser diferente.") }}</p>{% endif %}
 
   {% if groups.conferir %}
-  <h2>Conferir ({{ groups.conferir | length }})</h2>
-  <p class="meta">Toque na capa certa. Se não escolher, a música fica de fora.</p>
+  <h2>{{ t("Conferir") }} ({{ groups.conferir | length }})</h2>
+  <p class="meta">{{ t("Toque na capa certa. Se não escolher, a música fica de fora.") }}</p>
   {{ doubtful(groups.conferir, choices, have) }}
   {% endif %}
 
@@ -40,18 +40,18 @@
 
   {% set settled = not groups.conferir and not groups.nao_encontrada %}
   <details class="group"{% if settled or sure <= 6 or picked | length != sure %} open{% endif %}>
-    <summary><h2>Certas ({{ sure }})</h2></summary>
+    <summary><h2>{{ t("Certas") }} ({{ sure }})</h2></summary>
     {{ certain(groups.certa, picked, have) }}
   </details>
 
   {{ downloads(mix) }}
 
-  {% if account %}<p class="who">Vai para a conta <strong>{{ account }}</strong></p>{% endif %}
+  {% if account %}<p class="who">{{ t("Vai para a conta") }} <strong>{{ account }}</strong></p>{% endif %}
   {% if target %}
-  <p><button class="ghost" data-wait>Criar uma playlist nova</button></p>
-  <div class="go"><button name="destino" value="{{ target.link }}" data-playlist="{{ target.nome }}" data-wait>Adicionar as novas</button></div>
+  <p><button class="ghost" data-wait>{{ t("Criar uma playlist nova") }}</button></p>
+  <div class="go"><button name="destino" value="{{ target.link }}" data-playlist="{{ target.nome }}" data-wait>{{ t("Adicionar as novas") }}</button></div>
   {% else %}
-  <div class="go"><button data-wait>Criar playlist privada</button></div>
+  <div class="go"><button data-wait>{{ t("Criar playlist privada") }}</button></div>
   {% endif %}
 </form>
 </div>

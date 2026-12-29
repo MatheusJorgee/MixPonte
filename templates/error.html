@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Erro{% endblock %}
+{% block title %}{{ t("Erro") }}{% endblock %}
 {% block layout %}hero{% endblock %}
 {% block notice %}{% endblock %}
 {% block main %}
-<h1>Não deu certo</h1>
-<p role="alert">{{ notice }}</p>
-<p><a class="button" href="http://127.0.0.1:8888/">Voltar ao início</a></p>
+<h1>{{ t("Não deu certo") }}</h1>
+<p role="alert">{{ t(notice) }}</p>
+<p><a class="button" href="http://127.0.0.1:8888/">{{ t("Voltar ao início") }}</a></p>
 {% endblock %}

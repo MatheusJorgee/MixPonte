@@ -7,3 +7,4 @@ __pycache__/
 .contas/
 .buscas.json
 .buscas.json.tmp
+.impeccable/

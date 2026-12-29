@@ -2,5 +2,5 @@
 {% macro mark() %}<svg class="mark" viewBox="0 0 40 30" aria-hidden="true"><path d="M2 26C6 2 34 2 38 26" fill="none" stroke="#f5f5f4" stroke-width="3.2" stroke-linecap="round"/><rect x="9" y="16" width="3.4" height="8" rx="1.7" fill="#d4f56a"/><rect x="15.2" y="12" width="3.4" height="15" rx="1.7" fill="#d4f56a"/><rect x="21.4" y="12" width="3.4" height="11" rx="1.7" fill="#d4f56a"/><rect x="27.6" y="16" width="3.4" height="11" rx="1.7" fill="#d4f56a"/></svg>{% endmacro %}
 
 {% macro me(text, id="") %}
-<div class="me"{% if id %} id="{{ id }}"{% endif %}><p><span class="sr">Você mandou: </span><span>{{ text }}</span></p></div>
+<div class="me"{% if id %} id="{{ id }}"{% endif %}><p><span class="sr">{{ t("Você mandou:") }} </span><span>{{ text }}</span></p></div>
 {% endmacro %}

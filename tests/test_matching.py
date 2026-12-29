@@ -1,6 +1,6 @@
 import pytest
 
-from matching import Track as T, clean, classify, read_list
+from matching import Track as T, clean, classify, near, read_list, write_list
 
 def status(src, cand): return classify(src, [cand])[0]
 
@@ -183,3 +183,55 @@ def test_continua_duvidosa(title, channel, song, artist, seconds):
 def test_local_da_gravacao_ao_vivo_nao_faz_parte_do_nome():
     assert status(T("Pra Me Refazer (Ao Vivo No Rio De Janeiro / 2020)", ["ANAVITÓRIA"], 210),
                   T("Pra Me Refazer - Ao Vivo", ["Sandy", "ANAVITÓRIA"], 208)) == "certa"
+
+
+@pytest.mark.parametrize("artist", ["", "a – ", "– a", " - "])
+def test_artista_estranho_sobrevive_a_salvar_e_reler(artist):
+    saved = write_list([T("Timidez", [artist], 0)])
+    assert write_list(read_list(saved)[1]) == saved
+
+
+def test_formato_do_txt():
+    tracks = [T("Xote  da Alegria", ["Falamansa", "Outro"], 0), T("Down - Live", ["311"], 0), T("A - B", [], 0)]
+    assert write_list(tracks) == "Falamansa - Xote da Alegria\n2. 311 - Down - Live\nA-B\n"
+
+
+def test_lista_com_o_limite_exato_nao_avisa_e_linha_enorme_e_cortada():
+    assert read_list("\n".join(f"A - M{n}" for n in range(100)))[3] == ""
+    assert read_list("x" * 500)[1][0].title == "x" * 200
+
+
+@pytest.mark.parametrize("a, b, expected", [("Hungria", "Hungria Hip-Hop", True), ("Hungria Hip-Hop", "Hungria", True),
+                                            ("João Gomes", "João Gomes", True), ("Ana", "Ana Castela", False),
+                                            ("Anav", "Anav Vitória", True), ("", "Hungria", False),
+                                            ("João Gomes", "João Torres", False)])
+def test_nome_contido_no_outro(a, b, expected):
+    assert near(a, b) is expected
+
+
+@pytest.mark.parametrize("seconds, expected", [(210, "certa"), (211, "conferir"), (190, "certa"), (189, "conferir")])
+def test_nome_parecido_so_vale_com_ate_dez_segundos(seconds, expected):
+    assert status(T("Amor e Fé", ["Hungria Hip-Hop"], 200), T("Amor e Fé", ["Hungria"], seconds)) == expected
+
+
+@pytest.mark.parametrize("first", ["123", "Zeca"])
+def test_artista_sem_assinatura_no_titulo_passa_para_o_proximo(first):
+    assert clean(T("João Gomes - Meu Bem", [first, "João Gomes"], 1)).title == "Meu Bem"
+
+
+def test_metade_parecida_ainda_aparece_para_conferir():
+    assert status(T("ab", ["X"], 100), T("ac", ["Y"], 100)) == "conferir"
+    assert status(T("abc", ["X"], 100), T("xyz", ["Y"], 100)) == "nao_encontrada"
+
+
+@pytest.mark.parametrize("better, worse", [
+    (("Meu Bem", "Zeca", 100), ("Meu Bem", "Zeca", 130)),           # duração mais próxima
+    (("Meu Bem", "Zeca", 130), ("Meu Bem", "Zeca", 155)),
+    (("Meu Bem", "João Gome", 100), ("Meu Bem", "Zeca", 100)),      # artista mais parecido
+    (("Meu Bem", "Zeca", 100), ("Meu Bom", "Zeca", 100)),           # título mais parecido
+    (("Meu Bem", "Zeca", 160), ("Meu", "Zeca", 100)),               # o título pesa mais que a duração
+    (("Meu Bem", "João Gome", 900), ("Meu Bem", "Zeca", 100))])     # a duração pesa no máximo um minuto
+def test_ordem_das_duvidosas(better, worse):
+    src = T("Meu Bem", ["João Gomes"], 100)
+    a, b = (T(title, [artist], seconds, uri) for (title, artist, seconds), uri in [(better, "melhor"), (worse, "pior")])
+    assert [c.uri for c in classify(src, [b, a])[1]] == ["melhor", "pior"]

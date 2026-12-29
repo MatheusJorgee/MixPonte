@@ -3,37 +3,37 @@
 {# Três passos, sem caixas: o disco é a ilustração. Músicas de exemplo, marcadas como tal; só o botão é clicável. #}
 {% set sleeves = [] %}{% for item in arts.split("<figure>")[1:] %}{% set _ = sleeves.append(item.split("<figcaption>")[0]) %}{% endfor %}
 <section class="how-steps" aria-labelledby="how">
-<h2 id="how" class="how">São três passos.<br><span>Nada é criado sem você ver.</span></h2>
+<h2 id="how" class="how">{{ t("São três passos.") }}<br><span>{{ t("Nada é criado sem você ver.") }}</span></h2>
 
 <div class="step">
-  <div class="tell"><b>1</b><h3>Cole</h3>
-    <p>Um link ou playlist do YouTube, uma lista com uma música por linha ou só o nome.</p></div>
+  <div class="tell"><b>1</b><h3>{{ t("Cole") }}</h3>
+    <p>{{ t("Um link ou playlist do YouTube, uma lista com uma música por linha ou só o nome.") }}</p></div>
   <figure class="scene" aria-hidden="true">
     <span class="typed"><span>youtube.com/playlist?list=…</span><i>{{ icon("up") }}</i></span>
   </figure>
 </div>
 
 <div class="step flip">
-  <div class="tell"><b>2</b><h3>Confira</h3>
-    <p>Na dúvida, você escolhe pela capa.</p></div>
+  <div class="tell"><b>2</b><h3>{{ t("Confira") }}</h3>
+    <p>{{ t("Na dúvida, você escolhe pela capa.") }}</p></div>
   <figure class="scene" aria-hidden="true">
-    <span class="sum"><strong>47</strong> de 50 · quase tudo</span>
-    <span class="which">Qual Evidências?</span>
+    <span class="sum"><strong>47</strong> {{ t("de") }} 50 · {{ t("quase tudo") }}</span>
+    <span class="which">{{ t("Qual Evidências?") }}</span>
     <span class="pair">
-      <span class="side">{{ sleeves[5] }}<em>Estúdio</em></span>
-      <span class="side">{{ sleeves[1] }}<em>Ao vivo</em></span>
+      <span class="side">{{ sleeves[5] }}<em>{{ t("Estúdio") }}</em></span>
+      <span class="side">{{ sleeves[1] }}<em>{{ t("Ao vivo") }}</em></span>
     </span>
-    <span class="left">{{ icon("search") }}3 não achadas</span>
+    <span class="left">{{ icon("search") }}{{ t("3 não achadas") }}</span>
   </figure>
 </div>
 
 <div class="step">
-  <div class="tell"><b>3</b><h3>Ouça</h3>
-    <p>A playlist aparece no seu Spotify, e só você vê.</p></div>
+  <div class="tell"><b>3</b><h3>{{ t("Ouça") }}</h3>
+    <p>{{ t("A playlist aparece no seu Spotify, e só você vê.") }}</p></div>
   <figure class="scene final" aria-hidden="true">
     <span class="record"><span class="lp">{{ sleeves[3] }}</span><span class="jacket">{{ sleeves[0] }}{{ sleeves[1] }}{{ sleeves[6] }}{{ sleeves[3] }}</span></span>
-    <span class="title-of">Forró de sexta<small>Exemplo · privada · 47 músicas</small></span>
+    <span class="title-of">{{ t("Forró de sexta") }}<small>{{ t("Exemplo · privada · 47 músicas") }}</small></span>
   </figure>
 </div>
-<p class="again"><a class="button" href="#paste">{{ icon("link") }}Colar um link</a></p>
+<p class="again"><a class="button" href="#paste">{{ icon("link") }}{{ t("Colar um link") }}</a></p>
 </section>

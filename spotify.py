@@ -14,6 +14,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 
 from matching import Track
+from idioma import t
 
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
@@ -43,6 +44,27 @@ class PartialError(SpotifyError):
         self.added = added
 
 
+def _wait(response, retry):
+    """Trata o 429: espera e devolve True para tentar de novo."""
+    try:
+        body = response.json()
+        reason = body.get("reason") or body.get("error", {}).get("reason")
+    except (ValueError, AttributeError):
+        reason = None
+    if reason == "QUOTA_EXCEEDED":
+        raise SpotifyError("A cota do app no Spotify acabou.", 429)
+    if not retry:
+        return False
+    after = response.headers.get("Retry-After", "")
+    seconds = int(after) if after.isdigit() else 1
+    if seconds > MAX_WAIT:  # não prender a requisição web
+        raise SpotifyError("O Spotify pediu uma pausa longa. Tente de novo mais tarde.", 429)
+    until = time.monotonic() + seconds
+    with PAUSE:  # quem esperou a pausa de outra chamada dorme só o que falta da sua
+        time.sleep(max(0, until - time.monotonic()))
+    return True
+
+
 def _call(method, url, empty=False, **kw):
     """empty=True: o sucesso vem sem corpo."""
     for attempt in range(4):
@@ -54,23 +76,8 @@ def _call(method, url, empty=False, **kw):
         except requests.RequestException:
             raise SpotifyError("Não foi possível falar com o Spotify.") from None
         status = response.status_code
-        if status == 429:
-            try:
-                body = response.json()
-                reason = body.get("reason") or body.get("error", {}).get("reason")
-            except (ValueError, AttributeError):
-                reason = None
-            if reason == "QUOTA_EXCEEDED":
-                raise SpotifyError("A cota do app no Spotify acabou.", status)
-            if attempt < 3:
-                wait = response.headers.get("Retry-After", "")
-                seconds = int(wait) if wait.isdigit() else 1
-                if seconds > MAX_WAIT:  # não prender a requisição web
-                    raise SpotifyError("O Spotify pediu uma pausa longa. Tente de novo mais tarde.", status)
-                until = time.monotonic() + seconds
-                with PAUSE:  # quem esperou a pausa de outra chamada dorme só o que falta da sua
-                    time.sleep(max(0, until - time.monotonic()))
-                continue
+        if status == 429 and _wait(response, attempt < 3):
+            continue
         if status == 400:
             try:
                 if response.json().get("error") == "invalid_grant":  # login salvo expirado ou revogado
@@ -78,7 +85,7 @@ def _call(method, url, empty=False, **kw):
             except (ValueError, AttributeError):
                 pass
         if not 200 <= status < 300:
-            raise SpotifyError(f"O Spotify respondeu com erro {status}.", status)
+            raise SpotifyError(t("O Spotify respondeu com erro {status}.", status=status), status)
         if empty:
             return None
         try:
@@ -140,7 +147,7 @@ def _cipher():
     return Fernet(key) if key else None
 
 
-def save_refresh(token, path=".token.json", user=None, name=None):
+def save_refresh(token, path, user=None, name=None):
     Path(path).parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # .contas também
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # em servidor, só o dono lê
     cipher = _cipher()
@@ -166,7 +173,7 @@ def load_name(path):
     return load_user(path, "name")
 
 
-def load_refresh(path=".token.json"):
+def load_refresh(path):
     """None se não há login salvo que sirva (ausente, ilegível ou de outro escopo)."""
     try:
         saved = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -186,7 +193,7 @@ def load_refresh(path=".token.json"):
         return None
 
 
-def forget_refresh(path=".token.json"):
+def forget_refresh(path):
     Path(path).unlink(missing_ok=True)
 
 
@@ -194,9 +201,9 @@ def search(token, query):
     body = _call("GET", f"{API}/search", headers=_auth(token),
                  params={"type": "track", "limit": 10, "q": query[:250]})
     with _complete():
-        return [Track(t["name"], [a["name"] for a in t["artists"]], t["duration_ms"] // 1000, t["uri"],
-                      ((t.get("album") or {}).get("images") or [{}])[-2:][0].get("url", ""))  # vêm da maior para a menor: a penúltima é a média
-                for t in body["tracks"]["items"] if t]
+        return [Track(item["name"], [a["name"] for a in item["artists"]], item["duration_ms"] // 1000, item["uri"],
+                      ((item.get("album") or {}).get("images") or [{}])[-2:][0].get("url", ""))  # vêm da maior para a menor: a penúltima é a média
+                for item in body["tracks"]["items"] if item]
 
 
 def create_playlist(token, name, uris):

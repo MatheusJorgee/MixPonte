@@ -3,6 +3,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
+from idioma import t
 
 
 @dataclass
@@ -33,8 +34,8 @@ SEPARATOR = r"\s+[-–—]\s+"
 def read_list(text):
     """Uma música por linha, "Artista - Música": (nome, faixas, sem capa, aviso de corte)."""
     tracks, total = [], 0
-    for line in text.splitlines():
-        line = re.sub(NUMBER, "", line[:200]).strip()
+    for raw in text.splitlines():
+        line = re.sub(NUMBER, "", raw[:200]).strip()
         if not line:
             continue
         parts = re.split(SEPARATOR, line, maxsplit=1)
@@ -44,8 +45,9 @@ def read_list(text):
     if not tracks:
         raise ValueError("Cole pelo menos uma música, uma por linha.")
     left = total - LIMIT
-    note = f"A lista tem {total} músicas; usei as {LIMIT} primeiras ({left} ficaram de fora)." if left > 0 else ""
-    return "Minha lista", tracks, None, note
+    note = t("A lista tem {total} músicas; usei as {limit} primeiras ({left} ficaram de fora).",
+             total=total, limit=LIMIT, left=left) if left > 0 else ""
+    return t("Minha lista"), tracks, None, note
 
 
 def write_list(tracks):
@@ -53,10 +55,9 @@ def write_list(tracks):
     lines = []
     for number, track in enumerate(tracks, 1):
         title = " ".join(track.title.split())
-        if track.artists:
-            line = f"{re.sub(SEPARATOR, '-', ' '.join(track.artists[0].split()))} - {title}"
-        else:
-            line = re.sub(SEPARATOR, "-", title)
+        artist = " ".join(track.artists[0].split()) if track.artists else ""
+        artist = re.sub(SEPARATOR, "-", f" {artist} ").strip()  # "a –" viraria um segundo separador
+        line = f"{artist} - {title}" if artist else re.sub(SEPARATOR, "-", title)
         if re.match(NUMBER, line):  # "311 - Down - Live" perderia o começo; com numeração, só ela sai
             line = f"{number}. {line}"
         lines.append(line + "\n")

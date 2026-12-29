@@ -1,6 +1,6 @@
 {% from "icons.html" import icon %}
 {% macro verdict(got, total) -%}
-{{ "todas" if got == total else "quase tudo" if got * 5 >= total * 4 else "mais da metade" if got * 2 >= total else "poucas" if got else "nenhuma" }}
+{{ t("todas" if got == total else "quase tudo" if got * 5 >= total * 4 else "mais da metade" if got * 2 >= total else "poucas" if got else "nenhuma") }}
 {%- endmacro %}
 
 {% macro song(track, source=None) -%}
@@ -11,7 +11,7 @@
 {% macro option(track, source, has=False) -%}
 <span class="what"><strong>{{ track.title }}</strong><span class="meta">{{ track.artists | join(", ") }}</span>
 {%- if track.seconds %}<span class="meta">{{ track.seconds | mss }}
-{%- if source.seconds %}{% set gap = track.seconds - source.seconds %} · {% if gap | abs <= 5 %}mesma duração{% else %}<em>{{ gap | abs | mss }} {{ "mais longa" if gap > 0 else "mais curta" }}</em>{% endif %}{% endif %}</span>{% endif %}{% if has %}<span class="meta has">Já está na playlist</span>{% endif %}</span>
+{%- if source.seconds %}{% set gap = track.seconds - source.seconds %} · {% if gap | abs <= 5 %}{{ t("mesma duração") }}{% else %}<em>{{ gap | abs | mss }} {{ t("mais longa" if gap > 0 else "mais curta") }}</em>{% endif %}{% endif %}</span>{% endif %}{% if has %}<span class="meta has">{{ t("Já está na playlist") }}</span>{% endif %}</span>
 {%- endmacro %}
 
 {% macro thumb(number, image="") -%}
@@ -24,9 +24,9 @@
     <li class="check" style="--i:{{ [loop.index, 12] | min }}">
       <label class="pick"><input type="checkbox" name="certa" value="{{ number }}"{% if number | string in picked %} checked{% endif %}{% if r.candidates[0].uri in have %} data-has{% endif %}>
         {{ thumb(number, r.candidates[0].image) }}
-        <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ origin }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span>{% if r.candidates[0].uri in have %}<span class="meta has">Já está na playlist</span>{% endif %}</span></label>
+        <span>{{ song(r.candidates[0], r.source) }}<span class="{{ 'sr' if r.source.title == r.candidates[0].title and r.source.artists == r.candidates[0].artists else 'meta' }}">{{ t(origin) }}: {{ r.source.title }} · {{ r.source.artists | join(", ") }}</span>{% if r.candidates[0].uri in have %}<span class="meta has">{{ t("Já está na playlist") }}</span>{% endif %}</span></label>
     </li>
-  {% else %}<li class="check"><p class="meta">Nenhuma música neste grupo.</p></li>
+  {% else %}<li class="check"><p class="meta">{{ t("Nenhuma música neste grupo.") }}</p></li>
   {% endfor %}
   </ul>
 {% endmacro %}
@@ -35,17 +35,17 @@
 {% macro by_hand(number, r, choices) %}
   {% set text = choices.get("busca" ~ number, "") %}
   <details class="hand"{% if text or r.message %} open{% endif %}>
-    <summary>Buscar outro nome<span class="sr"> para {{ r.source.title }}</span></summary>
+    <summary>{{ t("Buscar outro nome") }}<span class="sr"> {{ t("para") }} {{ r.source.title }}</span></summary>
     <div>
-      <input type="text" name="busca{{ number }}" value="{{ text }}" maxlength="200" placeholder="Nome da música e artista…" aria-label="Outro nome para {{ r.source.title }}" spellcheck="false">
-      <button class="ghost" name="buscar" value="{{ number }}" formaction="/search" formnovalidate data-wait>Buscar<span class="sr"> outro nome para {{ r.source.title }}</span></button>
+      <input type="text" name="busca{{ number }}" value="{{ text }}" maxlength="200" placeholder="{{ t("Nome da música e artista…") }}" aria-label="{{ t("Outro nome para") }} {{ r.source.title }}" spellcheck="false">
+      <button class="ghost" name="buscar" value="{{ number }}" formaction="/search" formnovalidate data-wait>{{ t("Buscar") }}<span class="sr"> {{ t("outro nome para") }} {{ r.source.title }}</span></button>
     </div>
-    {% if r.message %}<p class="meta" role="status">{{ r.message }}</p>{% endif %}
+    {% if r.message %}<p class="meta" role="status">{{ t(r.message) }}</p>{% endif %}
   </details>
 {% endmacro %}
 
 {% macro downloads(mix) %}
-<p class="meta">Baixar a lista original: <a href="/lista.txt?mix={{ mix }}">.txt</a> · <a href="/lista.csv?mix={{ mix }}">.csv</a></p>
+<p class="meta">{{ t("Baixar a lista original:") }} <a href="/lista.txt?mix={{ mix }}">.txt</a> · <a href="/lista.csv?mix={{ mix }}">.csv</a></p>
 {% endmacro %}
 
 {% macro hand_script() %}
@@ -61,18 +61,18 @@ const create = document.querySelector(".go button");
 function label() { // o botão diz quantas músicas vão
   if (!create) return;
   const picked = [...document.querySelectorAll('#create input[name="certa"]:checked, #create input[name^="escolha"]:checked:not([value=""])')];
-  const songs = n => `${n} ${n === 1 ? "música" : "músicas"}`;
-  if (create.name !== "destino") return void (create.textContent = `Criar playlist privada · ${songs(picked.length)}`);
+  const songs = n => (n === 1 ? {{ t("{n} música")|tojson }} : {{ t("{n} músicas")|tojson }}).replace("{n}", n);
+  if (create.name !== "destino") return void (create.textContent = `${ {{ t("Criar playlist privada")|tojson }} } · ${songs(picked.length)}`);
   const n = picked.filter(input => !input.hasAttribute("data-has")).length; // só o que a playlist ainda não tem
   create.disabled = !n;
-  create.textContent = n ? `Adicionar ${n} ${n === 1 ? "nova" : "novas"} a «${create.dataset.playlist}»` : "Nenhuma música nova";
+  create.textContent = n ? (n === 1 ? {{ t("Adicionar {n} nova a «{nome}»")|tojson }} : {{ t("Adicionar {n} novas a «{nome}»")|tojson }}).replace("{n}", n).replace("{nome}", () => create.dataset.playlist) : {{ t("Nenhuma música nova")|tojson }};
 }
 label();
 document.getElementById("create")?.addEventListener("change", label);
 document.getElementById("create")?.addEventListener("submit", event => {
   if (event.submitter !== create) return;
   create.classList.add("busy");
-  create.textContent = create.name === "destino" ? "Adicionando…" : "Criando a playlist…";
+  create.textContent = create.name === "destino" ? {{ t("Adicionando…")|tojson }} : {{ t("Criando a playlist…")|tojson }};
 });
 addEventListener("pageshow", event => {
   if (!event.persisted || !create) return;
@@ -86,22 +86,22 @@ addEventListener("pageshow", event => {
   {% for number, r in items %}
     {% set choice = choices.get("escolha" ~ number, "") %}
     <fieldset id="m{{ number }}">
-      <legend>{{ r.source.title }}<span class="meta">{{ origin }}: {{ r.source.artists | join(", ") or "sem artista" }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
+      <legend>{{ r.source.title }}<span class="meta">{{ t(origin) }}: {{ r.source.artists | join(", ") or t("sem artista") }}{% if r.source.seconds %} · {{ r.source.seconds | mss }}{% endif %}</span></legend>
       <div class="options">
       {% for c in r.candidates %}{% set mine = choice == loop.index0 | string %}{% if not r.shown or c.uri in r.shown or mine %}
       <label class="option"><input type="radio" name="escolha{{ number }}" value="{{ loop.index0 }}"{% if mine %} checked{% endif %}{% if c.uri in have %} data-has{% endif %}>{{ thumb(number + loop.index0, c.image) }}{{ option(c, r.source, c.uri in have) }}<span class="tick">{{ icon("check") }}</span></label>
       {% endif %}{% endfor %}
-      <label class="option pass"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>Pular, deixar de fora</span><span class="tick">{{ icon("check") }}</span></label>
+      <label class="option pass"><input type="radio" name="escolha{{ number }}" value=""{% if not choice %} checked{% endif %}><span>{{ t("Pular, deixar de fora") }}</span><span class="tick">{{ icon("check") }}</span></label>
       </div>
       {{ by_hand(number, r, choices) }}
     </fieldset>
-  {% else %}<p>Nenhuma música neste grupo.</p>
+  {% else %}<p>{{ t("Nenhuma música neste grupo.") }}</p>
   {% endfor %}
 {% endmacro %}
 
 {% macro missing(items, choices={}) %}
   {% if items %}
-  <h2>Não encontradas ({{ items | length }})</h2>
+  <h2>{{ t("Não encontradas") }} ({{ items | length }})</h2>
   <ul class="songs">
   {% for number, r in items %}<li id="m{{ number }}"><span class="num">{{ number + 1 }}</span>{{ thumb(number) }}{{ song(r.source) }}{{ by_hand(number, r, choices) }}</li>
   {% endfor %}

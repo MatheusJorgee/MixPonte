@@ -50,6 +50,16 @@ print(send("1.1.1.1"), send("2.2.2.2"), send("1.1.1.1"))
 def test_nao_sobe_publicado_sem_protecao():
     assert "https" in run("import app", PUBLIC_URL="http://ponte.example").stderr
     assert "MIXPONTE_KEY" in run("import app", MIXPONTE_KEY="").stderr
+    for url in ("https://ponte.example/app", "https://ponte.example?x=1"):  # quebrariam a volta do login
+        assert "PUBLIC_URL" in run("import app", PUBLIC_URL=url).stderr
+
+
+def test_publicado_nao_diz_que_so_roda_neste_computador():
+    out = run("""
+import app
+print("só neste computador" in app.app.test_client().get("/", base_url="https://ponte.example").text)
+""")
+    assert out.stdout.strip() == "False", out.stderr
 
 
 def test_login_gravado_criptografado(tmp_path, monkeypatch):

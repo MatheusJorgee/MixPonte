@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "shelf.html" import cards %}
-{% block title %}Minhas playlists{% endblock %}
+{% block title %}{{ t("Minhas playlists") }}{% endblock %}
 {% block main %}
-<h1>Minhas playlists</h1>
+<h1>{{ t("Minhas playlists") }}</h1>
 {% if entries %}
 {{ cards(entries) }}
 {% else %}
-<p>Nenhuma playlist criada por aqui ainda.</p>
+<p>{{ t("Nenhuma playlist criada por aqui ainda.") }}</p>
 {% endif %}
-<p><a class="button" href="/">Levar outra lista</a></p>
+<p><a class="button" href="/">{{ t("Levar outra lista") }}</a></p>
 {% endblock %}

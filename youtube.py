@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 from ytmusicapi import YTMusic
 
 from matching import LIMIT, Track
+from idioma import t
 
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 VIDEO = r"(?a:[\w-]{11})"  # id de vídeo; (?a:) porque \w também aceita letras com acento
@@ -74,8 +75,8 @@ def read_mix(video_id, client=None):
     try:
         client = client or YTMusic()
         data = client.get_watch_playlist(videoId=video_id, playlistId="RD" + video_id, limit=50)
-        tracks = [Track(t["title"], [a["name"] for a in t.get("artists") or []], seconds(t.get("length")))
-                  for t in data["tracks"][:50]]
+        tracks = [Track(item["title"], [a["name"] for a in item.get("artists") or []], seconds(item.get("length")))
+                  for item in data["tracks"][:50]]
     except Exception as error:
         raise RuntimeError("O YouTube não respondeu como esperado.") from error
     if not tracks:
@@ -101,9 +102,9 @@ def read_playlist(playlist_id, client=None):
     try:
         client = client or YTMusic()
         data = client.get_playlist(playlistId=playlist_id, limit=LIMIT + 1)  # +1: saber se há mais
-        available = [t for t in data["tracks"] if t.get("isAvailable", True)]
-        tracks = [Track(t["title"], [a["name"] for a in t.get("artists") or []], t.get("duration_seconds") or 0)
-                  for t in available[:LIMIT]]
+        available = [item for item in data["tracks"] if item.get("isAvailable", True)]
+        tracks = [Track(item["title"], [a["name"] for a in item.get("artists") or []], item.get("duration_seconds") or 0)
+                  for item in available[:LIMIT]]
     except Exception as error:
         raise RuntimeError(NO_PLAYLIST) from error
     if not tracks:
@@ -112,8 +113,9 @@ def read_playlist(playlist_id, client=None):
     total = data.get("trackCount")
     note = ""
     if isinstance(total, int) and total > LIMIT:
-        note = f"A playlist tem {total} músicas; usei só {len(tracks)} ({total - len(tracks)} ficaram de fora)."
+        note = t("A playlist tem {total} músicas; usei só {used} ({left} ficaram de fora).",
+                 total=total, used=len(tracks), left=total - len(tracks))
     elif len(data["tracks"]) > LIMIT:
-        note = f"A playlist tem mais de {LIMIT} músicas; usei só as {LIMIT} primeiras."
+        note = t("A playlist tem mais de {limit} músicas; usei só as {limit} primeiras.", limit=LIMIT)
     return (str(data.get("title") or "Playlist do YouTube"), tracks,
             video if re.fullmatch(VIDEO, video) else None, note)

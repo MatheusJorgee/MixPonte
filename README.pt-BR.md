@@ -105,7 +105,7 @@ Se você usava uma versão anterior, o Spotify vai pedir permissão de novo, por
 - O YouTube é lido pela biblioteca [`ytmusicapi`](https://github.com/sigma67/ytmusicapi), que não é oficial e pode parar de funcionar.
 - Mixes montados para a sua conta do YouTube não podem ser lidos sem login; o app usa o mix do vídeo e avisa.
 - A comparação erra às vezes, principalmente entre versões. Confira antes de criar.
-- Os textos estão só em português do Brasil.
+- O site tem português e inglês, escolhido pelo idioma do navegador. Não há botão para trocar na página.
 
 ## Testes
 
@@ -127,4 +127,4 @@ No seu computador nada disto é preciso. Para colocar num servidor, defina as va
 
 No painel do Spotify, cadastre `PUBLIC_URL` + `/callback` como Redirect URI e rode `python app.py`.
 
-O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas`, o `.historico.json` nem o `.resultados.jsonl` do seu computador. O limite de 5 contas continua valendo no servidor.
+O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas` nem o `.resultados.jsonl` do seu computador. O limite de 5 contas continua valendo no servidor.

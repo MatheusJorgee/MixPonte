@@ -4,24 +4,24 @@
 {% block covers %}{% include "covers.html" %}{% endblock %}
 {% block main %}
 <div id="home">
-<h1>Sua lista do YouTube no Spotify</h1>
-<p class="lead" id="accepts">Cole um link, uma lista ou uma música.</p>
-{% if login_url %}<p><a class="button" href="{{ login_url }}">Entrar no Spotify</a></p>{% endif %}
-{% if retry %}<p><a href="/review">Tentar de novo com o que já foi lido</a></p>{% endif %}
+<h1>{{ t("Sua lista do YouTube no Spotify") }}</h1>
+<p class="lead" id="accepts">{{ t("Cole um link, uma lista ou uma música.") }}</p>
+{% if login_url %}<p><a class="button" href="{{ login_url }}">{{ t("Entrar no Spotify") }}</a></p>{% endif %}
+{% if retry %}<p><a href="/review">{{ t("Tentar de novo com o que já foi lido") }}</a></p>{% endif %}
 <form method="post" action="/mix" id="paste" class="prompt">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="sr" for="text">Link, lista ou nome de uma música</label>
-  <textarea id="text" name="text" rows="2" required autocomplete="off" spellcheck="false" aria-describedby="accepts" placeholder="Cole aqui…">{{ typed }}</textarea>
-  <span class="meta">Enter envia</span>
-  <button><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 19V4M4 10.5 11 3.5l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Buscar</span></button>
+  <label class="sr" for="text">{{ t("Link, lista ou nome de uma música") }}</label>
+  <textarea id="text" name="text" rows="2" required autocomplete="off" spellcheck="false" aria-describedby="accepts" placeholder="{{ t("Cole aqui…") }}">{{ typed }}</textarea>
+  <span class="meta">{{ t("Enter envia") }}</span>
+  <button><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 19V4M4 10.5 11 3.5l7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">{{ t("Buscar") }}</span></button>
 </form>
 <div id="clip" hidden>
-  <p><button type="button">Colar o que copiei</button></p>
-  <p class="meta" role="status">Um toque: cola o link e já procura.</p>
+  <p><button type="button">{{ t("Colar o que copiei") }}</button></p>
+  <p class="meta" role="status">{{ t("Um toque: cola o link e já procura.") }}</p>
 </div>
-<noscript><p>A busca pode levar um minuto. Aguarde a página carregar.</p></noscript>
+<noscript><p>{{ t("A busca pode levar um minuto. Aguarde a página carregar.") }}</p></noscript>
 </div>
-<section id="chat" aria-label="Conversa" hidden>
+<section id="chat" aria-label="{{ t("Conversa") }}" hidden>
   {{ me("", "said") }}
   <div class="bot busy">{{ mark() }}<p class="say" role="status" id="wait"></p></div>
 </section>
@@ -40,7 +40,7 @@
     if (!on) return;
     said.querySelector("p").lastChild.textContent = text.value.trim();
     scrollTo(0, 0);
-    setTimeout(() => wait.textContent = "Lendo o que você mandou…", 50); // com a região já visível, o leitor de tela anuncia
+    setTimeout(() => wait.textContent = {{ t("Lendo o que você mandou…")|tojson }}, 50); // com a região já visível, o leitor de tela anuncia
   }
   const text = document.getElementById("text");
   function grow() { // onde o CSS field-sizing não existe
@@ -66,13 +66,13 @@
       let copied = "";
       try { copied = (await navigator.clipboard.readText()).trim(); } catch {} // sem permissão
       if (!copied) {
-        tip.textContent = "Não consegui ler o que você copiou. Toque no campo e cole.";
+        tip.textContent = {{ t("Não consegui ler o que você copiou. Toque no campo e cole.")|tojson }};
         return text.focus();
       }
       text.value = copied;
       grow();
       text.focus();
-      tip.textContent = "Colado. Confira e envie.";
+      tip.textContent = {{ t("Colado. Confira e envie.")|tojson }};
       sendIfLink();
     });
   }
@@ -90,7 +90,7 @@
   // o campo digita exemplos do que dá para mandar; para se a pessoa usar o campo, pausar ou preferir menos movimento
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const rest = text.placeholder;
-  const phrases = ["Cole o link daquele mix…", "Falamansa - Xote da Alegria", "youtube.com/playlist?list=…", "A lista do churrasco, uma por linha", "Evidências"];
+  const phrases = [{{ t("Cole o link daquele mix…")|tojson }}, "Falamansa - Xote da Alegria", "youtube.com/playlist?list=…", {{ t("A lista do churrasco, uma por linha")|tojson }}, "Evidências"];
   let phrase = 0, size = 0, step = 1;
   function type() {
     if (calm.matches || document.getElementById("still").checked || text.value || document.hidden || document.activeElement === text) {
@@ -113,7 +113,7 @@
 {% block after %}
 <div class="more">
 {% include "story.html" %}
-<footer>Por enquanto o MixPonte funciona só neste computador.</footer>
+{% if not public %}<footer>{{ t("Por enquanto o MixPonte funciona só neste computador.") }}</footer>{% endif %}
 </div>
-<input type="checkbox" id="still" aria-label="Pausar animações" title="Pausar animações" autocomplete="off">
+<input type="checkbox" id="still" aria-label="{{ t("Pausar animações") }}" title="{{ t("Pausar animações") }}" autocomplete="off">
 {% endblock %}

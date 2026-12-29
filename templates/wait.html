@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% from "chat.html" import me, mark %}
-{% block title %}Procurando{% endblock %}
+{% block title %}{{ t("Procurando") }}{% endblock %}
 {% block head %}<noscript><meta http-equiv="refresh" content="0;url=/review?buscar=1"></noscript>{% endblock %}
 {% block main %}
 {{ me(said) }}
 <div class="bot busy">{{ mark() }}
-  <h1 class="say" role="status">Li {{ total }} música{{ "" if total == 1 else "s" }}. Procurando no Spotify…</h1>
-  <progress id="bar" max="{{ total }}" value="0" aria-label="Busca das músicas"></progress>
-  <p class="score"><strong><span id="count">0</span> <small>de {{ total }}</small></strong></p>
-  <noscript><p>A busca pode levar um minuto. Se a página não mudar, <a href="/review?buscar=1">continue por aqui</a>.</p></noscript>
+  <h1 class="say" role="status">{{ t("Li {total} música. Procurando no Spotify…" if total == 1 else "Li {total} músicas. Procurando no Spotify…", total=total) }}</h1>
+  <progress id="bar" max="{{ total }}" value="0" aria-label="{{ t("Busca das músicas") }}"></progress>
+  <p class="score"><strong><span id="count">0</span> <small>{{ t("de") }} {{ total }}</small></strong></p>
+  <noscript><p>{{ t("A busca pode levar um minuto. Se a página não mudar,") }} <a href="/review?buscar=1">{{ t("continue por aqui") }}</a>.</p></noscript>
   <ul class="live" id="live"></ul>
 </div>
 <script nonce="{{ nonce() }}">
