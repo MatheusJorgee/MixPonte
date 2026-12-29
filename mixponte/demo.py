@@ -98,7 +98,7 @@ def install(patch=setattr, pause=0.3):
     patch(spotify, "auth_url", auth_url)
     patch(spotify, "get_token", lambda *args: ("demo", "demo"))
     patch(spotify, "refresh", lambda *args: ("demo", "demo"))
-    patch(spotify, "me", lambda token: ("demo", "Demo"))
+    patch(spotify, "me", lambda token: (sessions.sid(), "Demo"))  # uma "conta" por visitante: o histórico não se mistura
     patch(spotify, "search", search)
     patch(spotify, "create_playlist", lambda token, name, uris: ("https://open.spotify.com/playlist/demo", len(uris)))
     patch(spotify, "add_items", lambda token, playlist, uris: len(uris))

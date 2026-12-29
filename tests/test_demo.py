@@ -75,3 +75,11 @@ def test_bind_do_env_nao_abre_o_app_do_computador_para_a_rede(monkeypatch):
     monkeypatch.setenv("BIND", "0.0.0.0")
     monkeypatch.delenv("MIXPONTE_CONTAINER", raising=False)
     assert app.local_host() == "127.0.0.1"
+
+
+def test_um_visitante_nao_ve_as_playlists_do_outro(client):
+    create_from_link(client)
+    assert "Mix: Lua de Barro" in client.get("/historico", base_url=BASE).text
+    other = web.app.test_client()
+    create_from_link(other, ENGLISH)
+    assert "Lua de Barro" not in other.get("/historico", base_url=BASE).text
