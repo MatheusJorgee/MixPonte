@@ -18,9 +18,12 @@
 <nav class="top" aria-label="{{ t("Principal") }}">
 <a href="/"{% if request.path == "/" %} aria-current="page"{% endif %}>{{ icon("home") }}<span>{{ t("Início") }}</span></a>
 <a href="/historico"{% if request.path == "/historico" %} aria-current="page"{% endif %}>{{ icon("library") }}<span>{{ t("Minhas playlists") }}</span></a>
+{% set other_code, other_lang, other_name = ("pt", "pt-BR", "Português") if english() else ("en", "en", "English") %}
+<a class="language" href="/idioma/{{ other_code }}?volta={{ request.path | urlencode }}" lang="{{ other_lang }}">{{ other_code | upper }}<span class="sr"> {{ other_name }}</span></a>
 {% if logged %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet" title="{{ t("Sair ou trocar de conta") }}">{{ icon("out") }}<span>{{ t("Sair ou trocar de conta") }}</span></button></form>{% endif %}</nav>
 </header>
 <main id="main" class="{% block layout %}{% endblock %}">
+{% if demo %}<p class="who">{{ t("Modo demonstração: músicas inventadas, nada é criado no Spotify.") }}</p>{% endif %}
 {% if account %}<p class="who">{{ t("Spotify conectado:") }} <strong>{{ account }}</strong></p>{% endif %}
 {% block notice %}{% if notice %}<p class="notice" role="alert">{{ t(notice) }}</p>{% endif %}{% endblock %}
 {% block main %}{% endblock %}

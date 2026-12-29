@@ -9,12 +9,12 @@
 
 Cole um mix, uma playlist do YouTube, uma lista de músicas ou o nome de uma música. O MixPonte procura tudo no Spotify, mostra o que achou e só cria a playlist, privada, depois que você confirma. O nome é provisório.
 
-![Tela inicial do MixPonte](docs/images/pt-BR/home.png)
+![Um mix do YouTube virando playlist no Spotify, com músicas de exemplo](docs/images/pt-BR/demo.gif)
 
 > [!IMPORTANT]
 > **O app ainda não pode ser aberto ao público.** Pelas regras do Spotify, só o dono e mais 5 contas cadastradas conseguem entrar. Estou procurando soluções para tirar esse limite ([detalhes](#a-barreira-o-limite-de-5-contas)).
 
-**Conteúdo:** [Por que](#por-que) · [Recursos](#recursos) · [A barreira](#a-barreira-o-limite-de-5-contas) ·
+**Conteúdo:** [Por que](#por-que) · [Recursos](#recursos) · [Demonstração](#testar-sem-conta-do-spotify) · [Comparação](#como-funciona-a-comparação) · [A barreira](#a-barreira-o-limite-de-5-contas) ·
 [Instalar](#instalar) · [Segurança](#segurança) · [Limitações](#limitações) · [Publicar](#publicar)
 
 ## Por que
@@ -32,6 +32,7 @@ O YouTube monta sozinho um mix a partir de qualquer música. Quem ouve no Spotif
 - **Nome e capa** à sua escolha, antes ou depois de criar.
 - **Atualizar** uma playlist já criada só com as músicas novas.
 - **Baixar a lista original** em `.txt` ou `.csv`.
+- **Português e inglês**, com um botão para trocar.
 - **Celular e computador.**
 
 ![MixPonte no celular](docs/images/pt-BR/phone.png)
@@ -47,6 +48,50 @@ O YouTube monta sozinho um mix a partir de qualquer música. Quem ouve no Spotif
 | Link de playlist ou álbum (`list=PL...`, `OLAK5uy_...`) | até 100 músicas, pública ou não listada |
 | Várias linhas `Artista - Música` | até 100 músicas; linha sem artista vai para conferir |
 | Uma linha de texto | usa o primeiro resultado do YouTube Music e carrega o mix dele |
+
+## Testar sem conta do Spotify
+
+O modo demonstração roda o app inteiro com músicas inventadas. Não pede Premium nem Client ID, não fala com o Spotify nem com o YouTube e não cria playlist. Qualquer link do YouTube serve de entrada.
+
+Com Docker:
+
+```sh
+docker build -t mixponte .
+docker run --rm -p 127.0.0.1:8888:8888 mixponte python app.py --demo
+```
+
+Ou com Python, depois de instalar as dependências (veja [Instalar](#instalar)):
+
+```powershell
+.venv\Scripts\python app.py --demo
+```
+
+Depois abra <http://127.0.0.1:8888>.
+
+## Como funciona a comparação
+
+O título de um vídeo quase nunca é só o nome da música. Vem com "Clipe Oficial", o nome da turnê, o canal ou o artista no meio. O código está em [`mixponte/matching.py`](mixponte/matching.py) e [`mixponte/lookup.py`](mixponte/lookup.py).
+
+1. **Limpa o título.** Tira as marcas de clipe e lançamento e a assinatura do canal.
+2. **Procura no Spotify** por título e artista. Sem certeza, procura só pelo título e depois com as duas metades trocadas (`Música - Artista`).
+3. **Descarta** candidatas com título menos de 50% parecido, a não ser que o título do vídeo diga essa música e esse artista.
+4. **Ordena** o resto: título vale 55%, artista 35%, duração 10%.
+5. **Decide.** A música só é *certa* quando título e artista batem e nenhuma palavra de versão muda o som (remix, instrumental, playback, sanfona, "versão" ou um cover que ninguém pediu). Senão, você escolhe pela capa entre até 3 opções. Sem candidata, fica como *não encontrada*.
+
+```mermaid
+flowchart LR
+    A[Link, lista ou nome] --> B{O que é?}
+    B -->|mix ou playlist| C[Lê no YouTube]
+    B -->|lista| D[Lê as linhas]
+    C --> E[Limpa os títulos]
+    D --> E
+    E --> F[Procura no Spotify]
+    F --> G[Certas / a conferir / não achadas]
+    G --> H[Você confere]
+    H --> I[Playlist privada]
+```
+
+Quando você escreve só o nome de uma música, o app a procura no YouTube Music e lê o mix dela.
 
 ## A barreira: o limite de 5 contas
 
@@ -85,6 +130,15 @@ Ou dê dois cliques em `MixPonte.bat`, que liga o programa e abre a página. Abr
 
 Para um atalho na área de trabalho: botão direito em `MixPonte.bat` > **Mostrar mais opções** > **Enviar para** > **Área de trabalho (criar atalho)**. Para parar, feche a janela preta.
 
+Com Docker no lugar do Python, depois dos passos 1 a 3:
+
+```sh
+docker build -t mixponte .
+docker run --rm -p 127.0.0.1:8888:8888 -e SPOTIFY_CLIENT_ID=seu_id mixponte
+```
+
+Mantenha o `127.0.0.1:` no `-p`, para o app só ser acessado do seu computador. Com `--rm`, o login e o histórico são apagados quando o contêiner para.
+
 Se você usava uma versão anterior, o Spotify vai pedir permissão de novo, porque agora ela inclui enviar a capa.
 
 ## Segurança
@@ -107,7 +161,7 @@ Se você usava uma versão anterior, o Spotify vai pedir permissão de novo, por
 - O YouTube é lido pela biblioteca [`ytmusicapi`](https://github.com/sigma67/ytmusicapi), que não é oficial e pode parar de funcionar.
 - Mixes montados para a sua conta do YouTube não podem ser lidos sem login; o app usa o mix do vídeo e avisa.
 - A comparação erra às vezes, principalmente entre versões. Confira antes de criar.
-- O site tem português e inglês, escolhido pelo idioma do navegador. Não há botão para trocar na página.
+- O site só tem português e inglês. Ele segue o idioma do navegador, e um botão no topo troca.
 
 ## Testes
 

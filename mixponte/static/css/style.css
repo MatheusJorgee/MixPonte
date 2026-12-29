@@ -146,6 +146,8 @@ button.over:hover { background:rgba(0,0,0,.35); filter:none; }
 .group > summary h2 { display:inline; margin:0; }
 .group > summary::after { content:"mostrar"; color:var(--accent); }
 .group[open] > summary::after { content:"recolher"; }
+:root:lang(en) .group > summary::after { content:"show"; }
+:root:lang(en) .group[open] > summary::after { content:"hide"; }
 .songs { list-style:none; margin:0 -.5rem; padding:0; }
 .songs > li { display:grid; grid-template-columns:2rem 2.75rem minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:.45rem .5rem; border-radius:8px; }
 .num { color:var(--soft); text-align:right; font-variant-numeric:tabular-nums; }
@@ -200,6 +202,7 @@ html { scroll-behavior:smooth; }
 .top a:hover, button.quiet:hover { background:var(--card); color:var(--ink); text-decoration:none; }
 .top a[aria-current] { background:var(--raise); color:var(--ink); }
 .top form { display:flex; }
+.top a.language { font-size:.875rem; font-weight:600; letter-spacing:.04em; }
 .top { flex-wrap:wrap; }
 /* estante */
 .shelf { display:flex; flex-direction:column; gap:.5rem; list-style:none; margin:1.25rem 0 2rem; padding:0; }
