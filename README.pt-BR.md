@@ -1,5 +1,7 @@
 # MixPonte: leve seu mix do YouTube para o Spotify
 
+[![tests](https://github.com/MatheusJorgee/MixPonte/actions/workflows/tests.yml/badge.svg)](https://github.com/MatheusJorgee/MixPonte/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab)
 ![Roda no seu computador](https://img.shields.io/badge/roda-no%20seu%20computador-d6f36b)
 
@@ -128,3 +130,7 @@ No seu computador nada disto é preciso. Para colocar num servidor, defina as va
 No painel do Spotify, cadastre `PUBLIC_URL` + `/callback` como Redirect URI e rode `python app.py`.
 
 O app não faz HTTPS sozinho: o serviço de hospedagem ou um proxy (Caddy, nginx) faz. Rode um processo só, porque as sessões ficam na memória. A pasta `.contas` precisa sobreviver a reinícios. Não copie para o servidor o `.contas` nem o `.resultados.jsonl` do seu computador. O limite de 5 contas continua valendo no servidor.
+
+## Licença
+
+[MIT](LICENSE). A fonte Outfit mantém a licença dela ([OFL](mixponte/static/fonts/OFL.txt)).

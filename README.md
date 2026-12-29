@@ -1,5 +1,7 @@
 # MixPonte: take your YouTube mix to Spotify
 
+[![tests](https://github.com/MatheusJorgee/MixPonte/actions/workflows/tests.yml/badge.svg)](https://github.com/MatheusJorgee/MixPonte/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab)
 ![Runs on your computer](https://img.shields.io/badge/runs-on%20your%20computer-d6f36b)
 
@@ -126,3 +128,7 @@ None of this is needed on your own computer. On a server, set these environment 
 Add `PUBLIC_URL` + `/callback` as a Redirect URI in the Spotify dashboard, then run `python app.py`.
 
 The app does not serve HTTPS itself: your host or a proxy (Caddy, nginx) must. Run a single process, because sessions live in memory. The `.contas` folder must survive restarts. Do not copy `.contas` or `.resultados.jsonl` from your computer to the server. The 5-account limit still applies on a server.
+
+## License
+
+[MIT](LICENSE). The Outfit font keeps its own license ([OFL](mixponte/static/fonts/OFL.txt)).
