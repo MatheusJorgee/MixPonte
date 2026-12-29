@@ -36,8 +36,8 @@ def create_from_link(client, headers=None):
     send = lambda url, **data: client.post(url, base_url=BASE, headers=headers, data=data)
     token = lambda html: re.search(r'name="csrf" value="([^"]+)"', html)[1]
     login = send("/mix", csrf=token(get("/").text), text=LINK).location
-    assert urlsplit(login).path == "/callback"
-    get(login)
+    if urlsplit(login).path == "/callback":  # quem já entrou vai direto para a revisão
+        get(login)
     review = get("/review").text
     mix = re.search(r'name="mix" value="([^"]+)"', review)[1]
     picked = re.findall(r'name="certa" value="(\d+)" checked', review)
@@ -80,6 +80,14 @@ def test_bind_do_env_nao_abre_o_app_do_computador_para_a_rede(monkeypatch):
 def test_um_visitante_nao_ve_as_playlists_do_outro(client):
     create_from_link(client)
     assert "Mix: Lua de Barro" in client.get("/historico", base_url=BASE).text
-    other = web.app.test_client()
-    create_from_link(other, ENGLISH)
+    other = web.app.test_client()  # só entra, sem criar nada
+    token = re.search(r'name="csrf" value="([^"]+)"', other.get("/", base_url=BASE).text)[1]
+    other.get(other.post("/mix", base_url=BASE, data={"csrf": token, "text": LINK}).location, base_url=BASE)
     assert "Lua de Barro" not in other.get("/historico", base_url=BASE).text
+
+
+def test_a_segunda_playlist_nao_apaga_a_primeira(client):
+    create_from_link(client)
+    create_from_link(client, ENGLISH)
+    history = client.get("/historico", base_url=BASE).text
+    assert "Mix: Lua de Barro" in history and "Mix: Clay Moon" in history

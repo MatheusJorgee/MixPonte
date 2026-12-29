@@ -2,6 +2,7 @@
 
 Troca as funções que falam com os dois serviços; o resto do app é o de verdade."""
 import atexit
+import itertools
 import os
 import shutil
 import tempfile
@@ -76,6 +77,11 @@ def install(patch=setattr, pause=0.3):
         if jpeg:
             job["done"]["cover"] = jpeg
 
+    numbers = itertools.count(1)
+
+    def create_playlist(token, name, uris):  # link diferente a cada vez: o histórico é uma linha por link
+        return f"https://open.spotify.com/playlist/demo{next(numbers)}", len(uris)
+
     def offline(*args, **kw):
         raise spotify.SpotifyError("Não foi possível falar com o Spotify.")
 
@@ -100,7 +106,7 @@ def install(patch=setattr, pause=0.3):
     patch(spotify, "refresh", lambda *args: ("demo", "demo"))
     patch(spotify, "me", lambda token: (sessions.sid(), "Demo"))  # uma "conta" por visitante: o histórico não se mistura
     patch(spotify, "search", search)
-    patch(spotify, "create_playlist", lambda token, name, uris: ("https://open.spotify.com/playlist/demo", len(uris)))
+    patch(spotify, "create_playlist", create_playlist)
     patch(spotify, "add_items", lambda token, playlist, uris: len(uris))
     patch(spotify, "rename_playlist", lambda *args: None)
     patch(spotify, "set_cover", lambda *args: None)
